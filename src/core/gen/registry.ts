@@ -1,0 +1,13 @@
+import type { Category, Generator } from "./types";
+import { parallaxBackground } from "./background";
+import { testPattern } from "./debug/testPattern";
+
+export const GENERATORS: Generator[] = [parallaxBackground, testPattern];
+
+export function byCategory(category: Category): Generator[] {
+  return GENERATORS.filter((g) => g.category === category);
+}
+
+export function getGenerator(id: string): Generator | undefined {
+  return GENERATORS.find((g) => g.id === id);
+}
