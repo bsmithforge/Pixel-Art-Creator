@@ -64,7 +64,7 @@ export const parallaxBackground: Generator = {
     { key: "cloudScale", label: "Cloud scale", type: "float", min: 0.5, max: 3, step: 0.05, default: 1 },
     { key: "cloudStretch", label: "Cloud stretch", type: "float", min: 1, max: 4, step: 0.1, default: 2.4 },
     { key: "ridges", label: "Ridge layers", type: "int", min: 0, max: 3, default: 3 },
-    { key: "ridgeHeight", label: "Ridge height", type: "float", min: 0.25, max: 0.9, step: 0.01, default: 0.55 },
+    { key: "ridgeHeight", label: "Far ridge height", type: "float", min: 0.25, max: 0.9, step: 0.01, default: 0.55 },
     { key: "jaggedness", label: "Jaggedness", type: "float", min: 0, max: 1, step: 0.01, default: 0.5 },
     { key: "haze", label: "Distance haze", type: "toggle", default: true },
   ],
@@ -104,6 +104,8 @@ export const parallaxBackground: Generator = {
     const haze = bool(params.haze, true);
     const jag = num(params.jaggedness, 0.5);
     const ridgeSet = RIDGE_SETS[Math.max(0, Math.min(3, num(params.ridges, 3)))];
+    // Depth: far mountains are tall, jagged, narrow-featured and hazy-light;
+    // the near ridge is the low rolling ground the level plays on.
     ridgeSet.forEach((role, k) => {
       const nearness = ridgeSet.length === 1 ? 1 : k / (ridgeSet.length - 1);
       layers.push({
@@ -111,9 +113,9 @@ export const parallaxBackground: Generator = {
         buffer: ridgeLayer(ctx, {
           name: RIDGE_NAMES[role],
           role,
-          heightFrac: lerp(0.3, num(params.ridgeHeight, 0.55), nearness),
-          amp: lerp(0.04, 0.16, nearness) * (0.35 + 1.3 * jag),
-          scale: lerp(W * 0.55, W * 0.22, nearness) / (0.6 + 0.8 * jag),
+          heightFrac: lerp(num(params.ridgeHeight, 0.55), 0.24, nearness),
+          amp: lerp(0.16, 0.05, nearness) * (0.35 + 1.3 * jag),
+          scale: lerp(W * 0.22, W * 0.5, nearness) / (0.6 + 0.8 * jag),
           fillShade: haze ? 1 + Math.round((1 - nearness) * 2) : 1,
           texture: nearness === 1 ? 0.3 : 0,
         }),

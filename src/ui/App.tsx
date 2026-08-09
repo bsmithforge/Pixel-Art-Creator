@@ -44,8 +44,17 @@ function initialWorkbenches(): Record<Category, WorkbenchState> {
   return { background: make("background"), terrain: make("terrain"), sprite: make("sprite"), debug: make("debug") };
 }
 
+function initialTab(): Tab {
+  const hash = window.location.hash.slice(1) as Tab;
+  return TABS.some((t) => t.id === hash) ? hash : "backgrounds";
+}
+
 export function App() {
-  const [tab, setTab] = useState<Tab>("backgrounds");
+  const [tab, setTabState] = useState<Tab>(initialTab);
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    window.location.hash = t;
+  };
   const [styleId, setStyleId] = useLocalJson<string>("pac.style.v1", STYLE_PRESETS[0].id);
   const [tweaks, setTweaks] = useLocalJson<Record<string, StyleTweaks>>("pac.styletweaks.v1", {});
   const [recipes, setRecipes] = useLocalJson<Recipe[]>("pac.recipes.v1", []);
