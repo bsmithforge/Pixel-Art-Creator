@@ -1,8 +1,9 @@
 import type { Category, Generator } from "./types";
 import { parallaxBackground } from "./background";
+import { characterSprite } from "./sprite";
 import { testPattern } from "./debug/testPattern";
 
-export const GENERATORS: Generator[] = [parallaxBackground, testPattern];
+export const GENERATORS: Generator[] = [parallaxBackground, characterSprite, testPattern];
 
 export function byCategory(category: Category): Generator[] {
   return GENERATORS.filter((g) => g.category === category);

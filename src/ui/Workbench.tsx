@@ -4,6 +4,7 @@ import { defaultParams, type Category, type GenParams } from "../core/gen/types"
 import { paletteOf, type StyleProfile } from "../core/style/profile";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
 import { downloadLayersZip } from "../export/zip";
+import { downloadSheetZip } from "../export/spritesheet";
 import { makeRecipeId, type Recipe } from "../export/recipe";
 import { ParamPanel } from "./ParamPanel";
 import { PreviewCanvas } from "./PreviewCanvas";
@@ -177,6 +178,15 @@ export function Workbench({
           {res?.layers && (
             <button className="btn" onClick={doExportZip} title="All layers as separate PNGs">
               Layers .zip
+            </button>
+          )}
+          {res?.layers && gen.category === "sprite" && (
+            <button
+              className="btn"
+              onClick={() => res.layers && downloadSheetZip(baseName, res.layers, palette, exportScale)}
+              title="Frames packed as a horizontal strip + atlas JSON"
+            >
+              Sheet .zip
             </button>
           )}
         </div>
