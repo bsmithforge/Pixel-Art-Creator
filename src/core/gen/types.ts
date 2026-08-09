@@ -19,9 +19,21 @@ export interface ParamSpec {
   default: ParamValue;
 }
 
+/** Engine-facing parallax metadata, exported alongside layer PNGs. */
+export interface LayerMeta {
+  /** Scroll factor relative to the camera (0 static … 1 gameplay). */
+  scrollX: number;
+  scrollY: number;
+  /** Whether the layer tiles seamlessly on X. */
+  loop: boolean;
+  /** Suggested self-scroll in px/sec at 1× (drifting clouds/fog). */
+  autoScrollX?: number;
+}
+
 export interface LayerResult {
   name: string;
   buffer: PixelBuffer;
+  meta?: LayerMeta;
 }
 
 export interface GenResult {

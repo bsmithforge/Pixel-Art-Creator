@@ -40,7 +40,7 @@ describe("parallax background", () => {
     expect(r.composed.width).toBe(480);
   });
 
-  it("emits the expected layer stack", () => {
+  it("emits the craft-spec layer stack with scroll metadata", () => {
     const r = parallaxBackground.generate("s", params, style);
     expect(r.layers!.map((l) => l.name)).toEqual([
       "sky",
@@ -48,9 +48,26 @@ describe("parallax background", () => {
       "celestial",
       "clouds",
       "ridge-far",
+      "fog-far",
       "ridge-mid",
+      "fog-mid",
       "ridge-near",
     ]);
+    // scroll factors increase with nearness
+    const scrolls = r.layers!.filter((l) => l.name.startsWith("ridge")).map((l) => l.meta!.scrollX);
+    expect(scrolls).toEqual([...scrolls].sort((a, b) => a - b));
+    for (const l of r.layers!) expect(l.meta).toBeDefined();
+  });
+
+  it("layers marked loop tile seamlessly (column 0 continues column W-1)", () => {
+    const r = parallaxBackground.generate("wrap-seed", { ...params, fog: false }, style);
+    const ridge = r.layers!.find((l) => l.name === "ridge-near")!.buffer;
+    // silhouette height at x=0 must continue from x=W-1 within 1px (despike tolerance)
+    const topAt = (x: number): number => {
+      for (let y = 0; y < ridge.height; y++) if (ridge.get(x, y) !== 0) return y;
+      return ridge.height;
+    };
+    expect(Math.abs(topAt(0) - topAt(ridge.width - 1))).toBeLessThanOrEqual(2);
   });
 
   it("sky covers every pixel (no holes in the composed image)", () => {

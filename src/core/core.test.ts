@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Rng, hash32 } from "./rng";
 import { PixelBuffer, toRGBA } from "./pixelbuffer";
 import { Palette, buildRamp, hexToRgb, rgbToHex } from "./palette";
-import { makeFbm2, makeValueNoise2, ridgeline } from "./noise";
+import { hash01, makeFbm2, makePeriodicFbm1, makePeriodicFbm2, makeValueNoise2, pcg, streamSeed } from "./noise";
 
 describe("Rng", () => {
   it("is deterministic for the same seed", () => {
@@ -173,12 +173,40 @@ describe("noise", () => {
     }
   });
 
-  it("ridgeline emits one height per column", () => {
-    const r = ridgeline("ridge", 320, { scale: 60 });
-    expect(r).toHaveLength(320);
-    for (const v of r) {
+  it("pcg and stream seeds are deterministic and distinct", () => {
+    expect(pcg(12345)).toBe(pcg(12345));
+    expect(pcg(12345)).not.toBe(pcg(12346));
+    expect(streamSeed("s", "clouds")).toBe(streamSeed("s", "clouds"));
+    expect(streamSeed("s", "clouds")).not.toBe(streamSeed("s", "stars"));
+  });
+
+  it("hash01 stays in [0,1)", () => {
+    for (let i = 0; i < 500; i++) {
+      const v = hash01(i, i * 7, 42);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+  });
+
+  it("periodic 1D fBm loops exactly at the loop width", () => {
+    const f = makePeriodicFbm1("loop-test", { loopW: 320, cycles: 3, octaves: 4, warp: 0.3, ridged: true, ampMod: true });
+    for (let x = 0; x < 320; x += 7) {
+      expect(f(x)).toBeCloseTo(f(x + 320), 10);
+      const v = f(x);
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);
     }
+  });
+
+  it("periodic 2D fBm loops on x, open on y", () => {
+    const f = makePeriodicFbm2("loop2-test", { loopW: 320, cyclesX: 3, wavelengthY: 40, octaves: 4, billow: true });
+    for (let i = 0; i < 40; i++) {
+      const x = i * 8.3;
+      const y = i * 3.7;
+      expect(f(x, y)).toBeCloseTo(f(x + 320, y), 10);
+      expect(f(x, y)).toBeGreaterThanOrEqual(0);
+      expect(f(x, y)).toBeLessThanOrEqual(1);
+    }
+    expect(f(10, 5)).not.toBe(f(10, 105));
   });
 });
