@@ -1,10 +1,7 @@
-// Character sprite assembler.
-//
-// LPC-inspired pipeline, procedural where LPC is manual: seeded part picks
-// per slot → covers-constraints (helmet suppresses hair, as data not masks)
-// → role→ramp remix for palette variety (lossless index remap, no shaders)
-// → z-sorted composition per pose frame → shared style pass so mismatched
-// parts still read as one character.
+// Character sprite assembler: seeded part picks per slot (with per-slot user
+// overrides: random / none / a locked part), covers-constraints, role→ramp
+// color remix, z-sorted composition per pose frame per FACING, then the
+// shared style pass. The same seed renders the same character in any facing.
 
 import { PixelBuffer } from "../../pixelbuffer";
 import { Rng } from "../../rng";
@@ -16,45 +13,69 @@ import {
   type StyleProfile,
 } from "../../style/profile";
 import { autoShade, outline } from "../../style/passes";
-import { bool, str, type GenParams, type Generator, type LayerResult } from "../types";
-import { getSkeleton, SKELETONS, type Skeleton } from "./skeleton";
+import {
+  bool,
+  str,
+  type GenParams,
+  type Generator,
+  type LayerResult,
+  type ParamSpec,
+} from "../types";
+import { getSkeleton, SKELETONS, type Facing, type Skeleton, type SkeletonView } from "./skeleton";
 import { partsFor } from "./library";
-import { frameAnchor, stampToBuffer, type PartDef } from "./parts";
+import { frameAnchor, stampToBuffer, viewOf, type PartDef } from "./parts";
 
 export interface Loadout {
-  /** slot id → chosen part */
   parts: Map<string, PartDef>;
-  /** role → ramp-name overrides from the color remix */
   roleMap: Partial<Record<Role, string>>;
 }
 
-/** Which anchors a slot's part is stamped at (mirrored limbs get two). */
-const SLOT_ANCHORS: Record<string, { anchor: string; flipX?: boolean }[]> = {
-  legs: [{ anchor: "legL" }, { anchor: "legR", flipX: true }],
-  arms: [{ anchor: "armL" }, { anchor: "armR", flipX: true }],
+/** Mirrored limb slots are stamped at both anchors (R flipped except in profile). */
+const SLOT_ANCHORS: Record<string, { anchor: string; mirror?: boolean }[]> = {
+  legs: [{ anchor: "legL" }, { anchor: "legR", mirror: true }],
+  arms: [{ anchor: "armL" }, { anchor: "armR", mirror: true }],
 };
 
-/** Deterministic slot fill + color remix. Exported for tests. */
+/**
+ * Deterministic slot fill + color remix. Slot overrides come from params
+ * (`slot:<id>` = "random" | "none" | a part id). Loadout is facing-independent
+ * as long as parts support every facing (enforced by tests). Exported for tests.
+ */
 export function pickLoadout(
   seed: string,
   sk: Skeleton,
   style: StyleProfile,
   remix: boolean,
+  facing: Facing,
+  overrides: GenParams = {},
 ): Loadout {
   const rng = new Rng(seed);
   const parts = new Map<string, PartDef>();
 
   for (const slot of sk.slots) {
-    if (slot.chance !== undefined && !rng.sub(`chance:${slot.id}`).chance(slot.chance)) continue;
-    const pool = partsFor(sk.id, slot.id);
+    const pool = partsFor(sk.id, slot.id).filter((p) => viewOf(p, facing));
     if (pool.length === 0) continue;
+    const ov = str(overrides[`slot:${slot.id}`], "random");
+    if (ov === "none") {
+      if (slot.chance !== undefined) continue; // required slots ignore "none"
+    } else if (ov !== "random") {
+      const locked = pool.find((p) => p.id === ov);
+      if (locked) {
+        parts.set(slot.id, locked);
+        continue;
+      }
+    }
+    if (slot.chance !== undefined && !rng.sub(`chance:${slot.id}`).chance(slot.chance)) continue;
     parts.set(slot.id, rng.sub(`slot:${slot.id}`).pick(pool));
   }
 
-  // Covers: worn items suppress whole slots (LPC hides hair under helmets
-  // with magenta masks baked into art; here it's one line of metadata).
-  for (const part of parts.values()) {
-    for (const covered of part.covers ?? []) parts.delete(covered);
+  // Covers-constraints (helmet suppresses hair) — but never a user-locked slot.
+  for (const [slotId, part] of parts) {
+    for (const covered of part.covers ?? []) {
+      const coveredOv = str(overrides[`slot:${covered}`], "random");
+      if (coveredOv === "random" || coveredOv === "none") parts.delete(covered);
+      else parts.delete(slotId); // user locked the covered part; the coverer yields
+    }
   }
 
   const roleMap: Partial<Record<Role, string>> = {};
@@ -77,6 +98,8 @@ export function pickLoadout(
 
 function composeFrame(
   sk: Skeleton,
+  view: SkeletonView,
+  facing: Facing,
   loadout: Loadout,
   frameIdx: number,
   poseId: string,
@@ -89,27 +112,30 @@ function composeFrame(
     return rampName ? palette.index(rampName, shade) : baseIdx(role, shade);
   };
 
-  const pose = sk.poses.find((p) => p.id === poseId) ?? sk.poses[0];
+  const pose = view.poses.find((p) => p.id === poseId) ?? view.poses[0];
   const frame = pose.frames[frameIdx % pose.frames.length];
 
   const stamps: { z: number; buf: PixelBuffer; x: number; y: number; flipX: boolean }[] = [];
   for (const [slotId, part] of loadout.parts) {
+    const pv = viewOf(part, facing);
+    if (!pv) continue;
     const slot = sk.slots.find((s) => s.id === slotId)!;
     const placements = SLOT_ANCHORS[slotId] ?? [{ anchor: slot.anchor }];
     for (const placement of placements) {
-      const anchor = sk.anchors.find((a) => a.id === placement.anchor);
+      const anchor = view.anchors.find((a) => a.id === placement.anchor);
       if (!anchor) continue;
       const ov = frame.overrides[anchor.id] ?? {};
       if (ov.hidden) continue;
       const variant = ov.variant ?? 0;
-      const buf = stampToBuffer(part, variant, idx);
-      const [ax, ay] = frameAnchor(part, variant);
+      const buf = stampToBuffer(part, pv, variant, idx);
+      const [ax, ay] = frameAnchor(pv, variant);
       stamps.push({
-        z: ov.z ?? part.z ?? anchor.z,
+        z: ov.z ?? pv.z ?? anchor.z,
         buf,
         x: anchor.x - ax + (ov.dx ?? 0),
         y: anchor.y - ay + (ov.dy ?? 0),
-        flipX: placement.flipX ?? false,
+        // In profile view both limbs face the same way — no mirroring.
+        flipX: (placement.mirror ?? false) && facing !== "side",
       });
     }
   }
@@ -123,41 +149,77 @@ function composeFrame(
   return out;
 }
 
+const prettify = (partId: string): string => {
+  const tail = partId.split("-").slice(1).join(" ") || partId;
+  return tail.charAt(0).toUpperCase() + tail.slice(1);
+};
+
+const BASE_SCHEMA: ParamSpec[] = [
+  {
+    key: "skeleton",
+    label: "Skeleton",
+    type: "enum",
+    options: SKELETONS.map((s) => ({ value: s.id, label: s.name })),
+    default: "humanoid-24",
+  },
+  {
+    key: "facing",
+    label: "Facing",
+    type: "enum",
+    options: [
+      { value: "front", label: "Front" },
+      { value: "side", label: "Side (faces right)" },
+      { value: "back", label: "Back" },
+      { value: "overhead", label: "Top-down" },
+    ],
+    default: "front",
+  },
+  {
+    key: "pose",
+    label: "Pose",
+    type: "enum",
+    options: [
+      { value: "idle", label: "Idle" },
+      { value: "walk", label: "Walk" },
+      { value: "jump", label: "Jump" },
+      { value: "hop", label: "Hop" },
+    ],
+    default: "walk",
+  },
+  { key: "remix", label: "Remix colors", type: "toggle", default: true },
+];
+
 export const characterSprite: Generator = {
   id: "character-sprite",
   name: "Character Sprite",
   category: "sprite",
-  schema: [
-    {
-      key: "skeleton",
-      label: "Skeleton",
-      type: "enum",
-      options: SKELETONS.map((s) => ({ value: s.id, label: s.name })),
-      default: "humanoid-24",
-    },
-    {
-      key: "pose",
-      label: "Pose",
+  // Slot pickers depend on the selected skeleton, so the schema is dynamic.
+  schema: (params: GenParams): ParamSpec[] => {
+    const sk = getSkeleton(str(params.skeleton, "humanoid-24")) ?? SKELETONS[0];
+    const slotSpecs: ParamSpec[] = sk.slots.map((slot) => ({
+      key: `slot:${slot.id}`,
+      label: `${slot.id.charAt(0).toUpperCase()}${slot.id.slice(1)}`,
       type: "enum",
       options: [
-        { value: "idle", label: "Idle" },
-        { value: "walk", label: "Walk" },
-        { value: "jump", label: "Jump" },
-        { value: "hop", label: "Hop" },
+        { value: "random", label: "Random" },
+        ...(slot.chance !== undefined ? [{ value: "none", label: "None" }] : []),
+        ...partsFor(sk.id, slot.id).map((p) => ({ value: p.id, label: prettify(p.id) })),
       ],
-      default: "walk",
-    },
-    { key: "remix", label: "Remix colors", type: "toggle", default: true },
-  ],
+      default: "random",
+    }));
+    return [...BASE_SCHEMA, ...slotSpecs];
+  },
   generate(seed: string, params: GenParams, style: StyleProfile) {
     const sk = getSkeleton(str(params.skeleton, "humanoid-24")) ?? SKELETONS[0];
+    const facing = str(params.facing, "front") as Facing;
+    const view = sk.views[facing] ?? sk.views.front!;
     const poseId = str(params.pose, "idle");
-    const pose = sk.poses.find((p) => p.id === poseId) ?? sk.poses[0];
-    const loadout = pickLoadout(seed, sk, style, bool(params.remix, true));
+    const pose = view.poses.find((p) => p.id === poseId) ?? view.poses[0];
+    const loadout = pickLoadout(seed, sk, style, bool(params.remix, true), facing, params);
 
     const layers: LayerResult[] = pose.frames.map((_, i) => ({
       name: `frame-${i + 1}`,
-      buffer: composeFrame(sk, loadout, i, pose.id, style),
+      buffer: composeFrame(sk, view, facing, loadout, i, pose.id, style),
     }));
 
     return {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { byCategory, getGenerator } from "../core/gen/registry";
-import { defaultParams, type Category, type GenParams } from "../core/gen/types";
+import { defaultParams, resolveSchema, type Category, type GenParams } from "../core/gen/types";
 import { paletteOf, type StyleProfile } from "../core/style/profile";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
 import { downloadLayersZip } from "../export/zip";
@@ -50,7 +50,7 @@ export function Workbench({
 
   const palette = useMemo(() => paletteOf(style), [style]);
   const values = useMemo(
-    () => (gen ? { ...defaultParams(gen), ...state.params } : {}),
+    () => (gen ? { ...defaultParams(gen, state.params), ...state.params } : {}),
     [gen, state.params],
   );
   const paramsKey = JSON.stringify(values);
@@ -138,7 +138,7 @@ export function Workbench({
           </div>
         )}
         <ParamPanel
-          schema={gen.schema}
+          schema={resolveSchema(gen, values)}
           values={values}
           onChange={(key, value) => onState({ ...state, params: { ...state.params, [key]: value } })}
         />

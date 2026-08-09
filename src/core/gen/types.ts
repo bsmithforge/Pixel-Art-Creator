@@ -50,13 +50,18 @@ export interface Generator {
   id: string;
   name: string;
   category: Category;
-  schema: ParamSpec[];
+  /** Static, or computed from current params (e.g. slot pickers per skeleton). */
+  schema: ParamSpec[] | ((params: GenParams) => ParamSpec[]);
   generate(seed: string, params: GenParams, style: StyleProfile): GenResult;
 }
 
-export function defaultParams(gen: Generator): GenParams {
+export function resolveSchema(gen: Generator, params: GenParams): ParamSpec[] {
+  return typeof gen.schema === "function" ? gen.schema(params) : gen.schema;
+}
+
+export function defaultParams(gen: Generator, params: GenParams = {}): GenParams {
   const out: GenParams = {};
-  for (const spec of gen.schema) out[spec.key] = spec.default;
+  for (const spec of resolveSchema(gen, params)) out[spec.key] = spec.default;
   return out;
 }
 

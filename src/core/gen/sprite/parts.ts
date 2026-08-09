@@ -1,54 +1,53 @@
-// Parts: small pixel stamps authored as text grids against palette ROLES.
-//
-// Where LPC bakes colors into PNGs and recolors by tolerance-matched palette
-// swap (needing a WebGL shader), our parts never contain colors at all — each
-// glyph maps to (role, shade), so recoloring is choosing which ramp a role
-// resolves to. Lossless by construction.
+// Parts: pixel stamps authored as text grids against palette ROLES, one view
+// per supported facing. Recoloring is choosing which ramp a role resolves to —
+// lossless by construction (vs LPC's tolerance-matched palette swap).
 
 import { PixelBuffer } from "../../pixelbuffer";
 import type { Role } from "../../style/profile";
+import type { Facing } from "./skeleton";
 
 export type Legend = Record<string, [Role, number]>;
 
-export interface PartDef {
-  id: string;
-  /** Slot this part fills (matches SlotSpec.id on the skeleton). */
-  slot: string;
-  skeleton: string;
+export interface PartView {
   /** Point in the stamp grid that lands on the skeleton anchor. */
   anchor: [number, number];
-  /**
-   * Per-frame anchor overrides for variants whose grid size differs from
-   * frame 0 (e.g. a squash frame that's wider). null/missing = use `anchor`.
-   */
-  frameAnchors?: ([number, number] | null)[];
-  /**
-   * Frame variants (index 0 = neutral). Limbs carry stride variants; most
-   * parts have just one. Each frame is an array of equal-length rows; "."
-   * means transparent.
-   */
+  /** Frame variants (0 = neutral; limbs carry stride variants). */
   frames: string[][];
-  legend: Legend;
-  /** Draw-order override; defaults to the anchor's z. */
+  /** Per-frame anchor overrides for variants of a different grid size. */
+  frameAnchors?: ([number, number] | null)[];
+  /** Draw-order override for this view (e.g. weapon slung on the back). */
   z?: number;
+}
+
+export interface PartDef {
+  id: string;
+  slot: string;
+  skeleton: string;
+  legend: Legend;
+  /** A part is only available for facings it has a view for. */
+  views: Partial<Record<Facing, PartView>>;
   tags?: string[];
-  /** Slots suppressed when this part is worn (LPC's hat-masks-hair, as data). */
+  /** Slots suppressed when this part is worn (helmet covers hair). */
   covers?: string[];
 }
 
-/** Effective anchor for a frame variant (clamped like stampToBuffer). */
-export function frameAnchor(part: PartDef, frame: number): [number, number] {
-  const i = Math.min(frame, part.frames.length - 1);
-  return part.frameAnchors?.[i] ?? part.anchor;
+export function viewOf(part: PartDef, facing: Facing): PartView | undefined {
+  return part.views[facing];
 }
 
-/** Render one frame of a part to an indexed buffer via a role→index resolver. */
+export function frameAnchor(view: PartView, frame: number): [number, number] {
+  const i = Math.min(frame, view.frames.length - 1);
+  return view.frameAnchors?.[i] ?? view.anchor;
+}
+
+/** Render one frame of a part view via a role→index resolver. */
 export function stampToBuffer(
   part: PartDef,
+  view: PartView,
   frame: number,
   idx: (role: Role, shade: number) => number,
 ): PixelBuffer {
-  const rows = part.frames[Math.min(frame, part.frames.length - 1)];
+  const rows = view.frames[Math.min(frame, view.frames.length - 1)];
   const h = rows.length;
   const w = rows[0]?.length ?? 0;
   const buf = new PixelBuffer(w, h);
