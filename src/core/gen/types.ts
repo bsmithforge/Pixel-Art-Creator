@@ -35,6 +35,14 @@ export interface LayerResult {
   name: string;
   buffer: PixelBuffer;
   meta?: LayerMeta;
+  /** Optional animation semantics preserved in spritesheet atlas exports. */
+  animation?: {
+    phase: string;
+    /** Relative duration; consumers choose the base milliseconds per unit. */
+    hold: number;
+    event?: string;
+    weaponUse?: string;
+  };
 }
 
 export interface GenResult {

@@ -11,11 +11,15 @@ import type { PartDef, PartView } from "./parts";
 
 // ---- heads ---------------------------------------------------------------
 
+// 3/4 top-down head: 10 wide (narrower than the 16-wide shoulders) and 11 tall,
+// with the eyes low in the face — the standard cue that a top-down character is
+// facing "down-screen" while you still look down on the crown. Hair covers the
+// top ~6 rows, so the face rows below it stay readable.
 const headOverhead: PartView = {
-  anchor: [5, 5],
+  anchor: [5, 6],
   frames: [
     [
-      "..SSSSSS..",
+      "...SSSS...",
       ".SSSSSSSS.",
       "SSSSSSSSSS",
       "SSSSSSSSSS",
@@ -23,6 +27,7 @@ const headOverhead: PartView = {
       "SSSSSSSSSS",
       "SSSSSSSSSS",
       "SSSSSSSSSS",
+      ".SISSSSIS.",
       ".SSSSSSSS.",
       "..SSSSSS..",
     ],
@@ -52,20 +57,21 @@ const headRound: PartDef = {
         ],
       ],
     },
+    // A 1px nose at eye level is what turns a profile from a ball into a face.
     side: {
       anchor: [6, 10],
       frames: [
         [
-          "..SSSSSSSS..",
-          ".SSSSSSSSSS.",
-          "SSSSSSSSSSSS",
-          "SSSSSSSSSSSS",
-          "SSSSSSSSSSSS",
-          "SSSSSSSSSSSS",
-          "SSSSSSSSSISS",
-          "SSSSSSSSSSSS",
-          ".SSSSSSSSSS.",
-          "..SSSSSSSS..",
+          "..SSSSSSSS...",
+          ".SSSSSSSSSS..",
+          "SSSSSSSSSSSS.",
+          "SSSSSSSSSSSS.",
+          "SSSSSSSSSSSS.",
+          "SSSSSSSSSSSS.",
+          "SSSSSSSSSISSS",
+          "SSSSSSSSSSSS.",
+          ".SSSSSSSSSS..",
+          "..SSSSSSSS...",
         ],
       ],
     },
@@ -201,6 +207,7 @@ const hairSpiky: PartDef = {
         ],
       ],
     },
+    // Crown only — stops above the eye line (cell y16) so the face reads.
     overhead: {
       anchor: [6, 6],
       frames: [
@@ -211,11 +218,8 @@ const hairSpiky: PartDef = {
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          ".HHHHHHHHHH.",
-          "..HHHHHHHH..",
-          "...H.HH.H...",
+          "HH.HHHHHH.HH",
+          "H..........H",
         ],
       ],
     },
@@ -276,22 +280,21 @@ const hairBob: PartDef = {
         ],
       ],
     },
+    // Crown plus short side locks that frame the face without covering it.
     overhead: {
       anchor: [6, 6],
       frames: [
         [
           "...HHHHHH...",
           ".HHHHHHHHHH.",
-          ".HHHHHHHHHH.",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          ".HHHHHHHHHH.",
-          ".HHHHHHHHHH.",
-          "...HHHHHH...",
+          "HH.HHHHHH.HH",
+          "HH........HH",
+          "H..........H",
+          "H..........H",
         ],
       ],
     },
@@ -361,6 +364,7 @@ const hairLong: PartDef = {
         ],
       ],
     },
+    // Long hair falls past the shoulders on both sides of an open face.
     overhead: {
       anchor: [6, 6],
       frames: [
@@ -371,16 +375,12 @@ const hairLong: PartDef = {
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          ".HHHHHHHHHH.",
-          ".HHHHHHHHHH.",
-          "..HHHHHHHH..",
-          "..HHHHHHHH..",
-          "..HHHHHHHH..",
-          "...HHHHHH...",
-          "...HHHHHH...",
-          "....HHHH....",
+          "HH.HHHHHH.HH",
+          "HH........HH",
+          "HH........HH",
+          "HH........HH",
+          "H..........H",
+          "H..........H",
         ],
       ],
     },
@@ -418,11 +418,10 @@ const hairMohawk: PartDef = {
         [".HH.", ".HH.", "HHHH", "HHHH", "HHHH", "HHHH", ".HH.", ".HH.", ".HH."],
       ],
     },
+    // A strip along the crown's midline, stopping short of the face.
     overhead: {
       anchor: [2, 6],
-      frames: [
-        [".HH.", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", ".HH."],
-      ],
+      frames: [[".HH.", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", "HHHH", ".HH."]],
     },
   },
 };
@@ -490,24 +489,22 @@ const hairPonytail: PartDef = {
         ],
       ],
     },
+    // Crown plus a tail running north — away from the camera, since the
+    // 3/4 top-down character faces down-screen.
     overhead: {
-      anchor: [6, 6],
+      anchor: [6, 8],
       frames: [
         [
+          ".....HH.....",
+          ".....HH.....",
           "...HHHHHH...",
           ".HHHHHHHHHH.",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
           "HHHHHHHHHHHH",
-          "HHHHHHHHHHHH",
-          ".HHHHHHHHHH.",
-          "....HHHH....",
-          "....HHHH....",
-          "....HHH.....",
-          "....HHH.....",
-          "....HH......",
-          "....HH......",
+          "HH.HHHHHH.HH",
+          "H..........H",
         ],
       ],
     },
@@ -568,20 +565,23 @@ const hatHelmet: PartDef = {
         ],
       ],
     },
+    // A full helm legitimately covers the face from above — the visor slit
+    // lands on the eye line so it still reads as a head, not a dome.
     overhead: {
       anchor: [6, 6],
       frames: [
         [
           "...MMMMMM...",
-          ".MMMMDDMMMM.",
-          "MMMMMDDMMMMM",
-          "MMMMMDDMMMMM",
-          "MMMMMDDMMMMM",
-          "MMMMMDDMMMMM",
-          "MMMMMDDMMMMM",
-          "MMMMMDDMMMMM",
-          ".MMMMDDMMMM.",
-          "...MMMMMM...",
+          ".MMMMMMMMMM.",
+          "MMMMMMMMMMMM",
+          "MMMMMMMMMMMM",
+          "MMMMMMMMMMMM",
+          "MMMMMMMMMMMM",
+          "MMMMMMMMMMMM",
+          "MMMMMMMMMMMM",
+          ".MMDDDDDDMM.",
+          ".MMMMMMMMMM.",
+          "..MMMMMMMM..",
         ],
       ],
     },
@@ -628,6 +628,8 @@ const hatCap: PartDef = {
         ],
       ],
     },
+    // Crown plus a brim thrown forward (south) — from above a cap brim does
+    // shade the eyes, which is the correct read rather than a bug.
     overhead: {
       anchor: [6, 6],
       frames: [
@@ -650,11 +652,14 @@ const hatCap: PartDef = {
 
 // ---- torsos --------------------------------------------------------------
 
+// Side torsos are 8 wide (body depth vs the 10-wide front) anchored at [4,0]:
+// wide enough that the 2px near arm hanging at its front edge leaves real
+// torso showing. At 6 wide the arm covered all but one column of outfit.
 function torsoViews(front: string[], side: string[], overhead: PartView): PartDef["views"] {
   return {
     front: { anchor: [5, 0], frames: [front] },
     back: { anchor: [5, 0], frames: [front] },
-    side: { anchor: [3, 0], frames: [side] },
+    side: { anchor: [4, 0], frames: [side] },
     overhead,
   };
 }
@@ -677,26 +682,28 @@ const torsoTunic: PartDef = {
       ".AAAAAAAA.",
     ],
     [
-      ".AAAA.",
-      "AAAAAA",
-      "AAAAAA",
-      "AAAAAA",
-      "AAAAAA",
-      "AAAAAA",
-      ".AAAA.",
-      ".EEEE.",
-      ".AAAA.",
+      "..AAAA..",
+      ".AAAAAA.",
+      "AAAAAAAA",
+      "AAAAAAAA",
+      "AAAAAAAA",
+      ".AAAAAA.",
+      ".AAAAAA.",
+      ".EEEEEE.",
+      ".AAAAAA.",
     ],
     {
-      anchor: [7, 3],
+      anchor: [8, 3],
       frames: [
         [
-          "..AAAAAAAAAA..",
-          ".AAAAAAAAAAAA.",
-          "AAAAAAAAAAAAAA",
-          "AAAAAAAAAAAAAA",
-          ".AAAAAAAAAAAA.",
-          "..AAAAAAAAAA..",
+          "....AAAAAAAA....",
+          "..AAAAAAAAAAAA..",
+          ".AAAAAAAAAAAAAA.",
+          "AAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAA",
+          ".AAAAAAAAAAAAAA.",
+          "..AAAAAAAAAAAA..",
+          "....AAAAAAAA....",
         ],
       ],
     },
@@ -721,26 +728,28 @@ const torsoArmor: PartDef = {
       ".MMMMMMMM.",
     ],
     [
-      ".MMMM.",
-      "MMMMMM",
-      "MMMMMM",
-      "MDMMMM",
-      "MMMMMM",
-      "MMMMMM",
-      ".MMMM.",
-      ".MDDM.",
-      ".MMMM.",
+      "..MMMM..",
+      ".MMMMMM.",
+      "MMMMMMMM",
+      "MMDMMMMM",
+      "MMMMMMMM",
+      ".MMMMMM.",
+      ".MDMMMM.",
+      ".MMMMMM.",
+      ".MMMMMM.",
     ],
     {
-      anchor: [7, 3],
+      anchor: [8, 3],
       frames: [
         [
-          "..MMMMMMMMMM..",
-          ".MMMMMMMMMMMM.",
-          "MMMDMMMMMMDMMM",
-          "MMMDMMMMMMDMMM",
-          ".MMMMMMMMMMMM.",
-          "..MMMMMMMMMM..",
+          "....MMMMMMMM....",
+          "..MMMMMMMMMMMM..",
+          ".MMMMMDDDDMMMMM.",
+          "MMMMMMDDDDMMMMMM",
+          "MMMMMMDDDDMMMMMM",
+          ".MMMMMDDDDMMMMM.",
+          "..MMMMMMMMMMMM..",
+          "....MMMMMMMM....",
         ],
       ],
     },
@@ -765,26 +774,28 @@ const torsoVest: PartDef = {
       ".AAAAAAAA.",
     ],
     [
-      ".AAAA.",
-      "BAAAAB",
-      "BAAAAB",
-      "BAAAAB",
-      "BAAAAB",
-      "BAAAAB",
-      ".AAAA.",
-      ".EEEE.",
-      ".AAAA.",
+      "..AAAA..",
+      ".BAAAAB.",
+      "BBAAAABB",
+      "BBAAAABB",
+      "BBAAAABB",
+      ".BAAAAB.",
+      ".BAAAAB.",
+      ".EEEEEE.",
+      ".AAAAAA.",
     ],
     {
-      anchor: [7, 3],
+      anchor: [8, 3],
       frames: [
         [
-          "..BBBAAAABBB..",
-          ".BBAAAAAAAABB.",
-          "BBAAAAAAAAAABB",
-          "BBAAAAAAAAAABB",
-          ".BBAAAAAAAABB.",
-          "..BBBAAAABBB..",
+          "....BBBBBBBB....",
+          "..BBBAAAAAABBB..",
+          ".BBBAAAAAAAABBB.",
+          "BBBAAAAAAAAAABBB",
+          "BBBAAAAAAAAAABBB",
+          ".BBBAAAAAAAABBB.",
+          "..BBBAAAAAABBB..",
+          "....BBBBBBBB....",
         ],
       ],
     },
@@ -811,28 +822,30 @@ const torsoRobe: PartDef = {
       ".DBBBBBBD.",
     ],
     [
-      ".BBBB.",
-      "BBBBBB",
-      "BBBBBB",
-      "BBBBBB",
-      "BBBBBB",
-      "BBBBBB",
-      "BBBBBB",
-      ".BBBB.",
-      ".BBBB.",
-      ".BBBB.",
-      ".DBBD.",
+      "..BBBB..",
+      ".BBBBBB.",
+      "BBBBBBBB",
+      "BBBBBBBB",
+      "BBBBBBBB",
+      "BBBBBBBB",
+      ".BBBBBB.",
+      ".BBBBBB.",
+      ".BBBBBB.",
+      ".BBBBBB.",
+      ".DBBBBD.",
     ],
     {
       anchor: [8, 3],
       frames: [
         [
           "...BBBBBBBBBB...",
+          "..BBBBBBBBBBBB..",
           ".BBBBBBBBBBBBBB.",
           "BBBBBBBBBBBBBBBB",
           "BBBBBBBBBBBBBBBB",
           "BBBBBBBBBBBBBBBB",
           ".BBBBBBBBBBBBBB.",
+          "..BBBBBBBBBBBB..",
           "...BBBBBBBBBB...",
         ],
       ],
@@ -840,21 +853,23 @@ const torsoRobe: PartDef = {
   ),
 };
 
-// ---- legs (variant 0 neutral, 1 forward/planted, 2 lifted/back) -----------
+// ---- legs (variant 0 neutral, 1 planted, 2 lifted, 3 mid-stride) ----------
+//
+// Every variant must differ from every other, in every view. In v2 the front
+// variants 0 and 1 were byte-identical for all three leg parts, so the whole
+// frontal walk cycle came down to "one leg is a pixel shorter, alternating".
+// A frontal stride has no depth axis to work with, so the variants trade rows:
+// planted drops the boot a row, lifted raises the whole foot clear.
 
-function legViews(front: string[][], side: string[][]): PartDef["views"] {
+// Side legs are 3 wide (leg + a toe pointing forward) and sit at x9–11 / x12–14
+// so the near and far leg stay separate shapes instead of merging into one
+// 6-wide block. Overhead legs are just the feet peeking below the torso.
+function legViews(front: string[][], side: string[][], overhead: string[][]): PartDef["views"] {
   return {
     front: { anchor: [1, 0], frames: front },
     back: { anchor: [1, 0], frames: front },
     side: { anchor: [1, 0], frames: side },
-    overhead: {
-      anchor: [1, 0],
-      frames: [
-        ["EE.", "EE.", "..."],
-        ["EE.", "EE.", "EE."],
-        ["EE.", "...", "..."],
-      ],
-    },
+    overhead: { anchor: [1, 0], frames: overhead },
   };
 }
 
@@ -866,13 +881,19 @@ const legsPants: PartDef = {
   views: legViews(
     [
       ["PPP", "PPP", "PPP", "PPP", "PPP", "EEE", "EEE"],
-      ["PPP", "PPP", "PPP", "PPP", "PPP", "EEE", "EEE"],
+      ["PPP", "PPP", "PPP", "PPP", "EEE", "EEE", "EEE"],
       ["PPP", "PPP", "PPP", "PPP", "EEE", "EEE", "..."],
     ],
     [
-      ["PP..", "PP..", "PP..", "PP..", "PP..", "EE..", "EEE."],
-      ["PP..", "PP..", "PP..", ".PP.", ".PP.", ".EE.", ".EEE"],
-      ["PP..", "PP..", "P...", "P...", "EE..", "EE..", "...."],
+      ["PP.", "PP.", "PP.", "PP.", "PP.", "EE.", "EEE"],
+      ["PP.", "PP.", ".PP", ".PP", ".PP", ".EE", ".EE"],
+      ["PP.", "PP.", "PP.", "P..", "E..", "EE.", "..."],
+    ],
+    [
+      ["EE.", "EE.", "EE."],
+      ["EE.", "EE.", "EEE"],
+      ["EE.", "EE.", "..."],
+      ["EE.", "EEE", "..."],
     ],
   ),
 };
@@ -885,13 +906,19 @@ const legsArmored: PartDef = {
   views: legViews(
     [
       ["PPP", "PPP", "PPP", "EEE", "EEE", "EEE", "EEE"],
-      ["PPP", "PPP", "PPP", "EEE", "EEE", "EEE", "EEE"],
+      ["PPP", "PPP", "EEE", "EEE", "EEE", "EEE", "EEE"],
       ["PPP", "PPP", "PPP", "EEE", "EEE", "EEE", "..."],
     ],
     [
-      ["PP..", "PP..", "PP..", "EE..", "EE..", "EE..", "EEE."],
-      ["PP..", "PP..", "PP..", ".EE.", ".EE.", ".EE.", ".EEE"],
-      ["PP..", "PP..", "P...", "E...", "EE..", "EE..", "...."],
+      ["PP.", "PP.", "PP.", "EE.", "EE.", "EE.", "EEE"],
+      ["PP.", "PP.", ".PP", ".EE", ".EE", ".EE", ".EE"],
+      ["PP.", "PP.", "PP.", "E..", "EE.", "EE.", "..."],
+    ],
+    [
+      ["EE.", "EE.", "EE."],
+      ["EE.", "EE.", "EEE"],
+      ["EE.", "EE.", "..."],
+      ["EE.", "EEE", "..."],
     ],
   ),
 };
@@ -904,26 +931,40 @@ const legsShorts: PartDef = {
   views: legViews(
     [
       ["PPP", "PPP", "SSS", "SSS", "SSS", "EEE", "EEE"],
-      ["PPP", "PPP", "SSS", "SSS", "SSS", "EEE", "EEE"],
+      ["PPP", "PPP", "SSS", "SSS", "EEE", "EEE", "EEE"],
       ["PPP", "PPP", "SSS", "SSS", "EEE", "EEE", "..."],
     ],
     [
-      ["PP..", "PP..", "SS..", "SS..", "SS..", "EE..", "EEE."],
-      ["PP..", "PP..", "SS..", ".SS.", ".SS.", ".EE.", ".EEE"],
-      ["PP..", "PP..", "S...", "S...", "EE..", "EE..", "...."],
+      ["PP.", "PP.", "SS.", "SS.", "SS.", "EE.", "EEE"],
+      ["PP.", "PP.", "SS.", ".SS", ".SS", ".EE", ".EE"],
+      ["PP.", "PP.", "SS.", "S..", "EE.", "EE.", "..."],
+    ],
+    [
+      ["EE.", "EE.", "EE."],
+      ["EE.", "EE.", "EEE"],
+      ["EE.", "EE.", "..."],
+      ["EE.", "EEE", "..."],
     ],
   ),
 };
 
-// ---- arms (variant 0 neutral, 1 bent, 2 extended) -------------------------
+// ---- arms (variant 0 neutral, 1 raised, 2 swung back) ---------------------
+//
+// Variant 2 used to be a byte-copy of variant 0, so half the arm swing in every
+// walk cycle was a no-op. It now angles the forearm inward from the elbow —
+// which mirrors correctly for the opposite arm, so both hands swing toward the
+// body's centre line rather than both drifting the same way across the screen.
 
-function armViews(frames: string[][]): PartDef["views"] {
-  const v: PartView = { anchor: [1, 0], frames };
+// A profile arm is 2 wide, not 3: at 3 it covered the whole side torso. The
+// overhead arm is a real limb (shoulder → forearm) down the torso's side
+// rather than the 2×2 dot that made the top-down view read as a blob.
+function armViews(front: string[][], side: string[][], overhead: string[][]): PartDef["views"] {
+  const v: PartView = { anchor: [1, 0], frames: front };
   return {
     front: v,
     back: v,
-    side: v,
-    overhead: { anchor: [1, 1], frames: [["SS", "SS"]] },
+    side: { anchor: [1, 0], frames: side },
+    overhead: { anchor: [1, 1], frames: overhead },
   };
 }
 
@@ -932,11 +973,19 @@ const armsBare: PartDef = {
   slot: "arms",
   skeleton: "humanoid-24",
   legend: { S: ["skin", 2] },
-  views: armViews([
-    ["SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS"],
-    ["SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "..."],
-    ["SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS"],
-  ]),
+  views: armViews(
+    [
+      ["SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS"],
+      ["SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "SSS", "..."],
+      ["SSS", "SSS", "SSS", "SSS", "SSS", ".SS", ".SS", ".SS"],
+    ],
+    [
+      ["SS", "SS", "SS", "SS", "SS", "SS", "SS", "SS"],
+      ["SS", "SS", "SS", "SS", "SS", "SS", "SS", ".."],
+      ["SS", "SS", "SS", "SS", "SS", "S.", "S.", "S."],
+    ],
+    [["SSS", "SSS", ".SS", ".SS", ".SS"]],
+  ),
 };
 
 const armsSleeved: PartDef = {
@@ -944,23 +993,41 @@ const armsSleeved: PartDef = {
   slot: "arms",
   skeleton: "humanoid-24",
   legend: { A: ["outfitA", 1], S: ["skin", 2] },
-  views: armViews([
-    ["AAA", "AAA", "AAA", "SSS", "SSS", "SSS", "SSS", "SSS"],
-    ["AAA", "AAA", "AAA", "SSS", "SSS", "SSS", "SSS", "..."],
-    ["AAA", "AAA", "AAA", "SSS", "SSS", "SSS", "SSS", "SSS"],
-  ]),
+  views: armViews(
+    [
+      ["AAA", "AAA", "AAA", "SSS", "SSS", "SSS", "SSS", "SSS"],
+      ["AAA", "AAA", "AAA", "SSS", "SSS", "SSS", "SSS", "..."],
+      ["AAA", "AAA", "AAA", "SSS", "SSS", ".SS", ".SS", ".SS"],
+    ],
+    [
+      ["AA", "AA", "AA", "SS", "SS", "SS", "SS", "SS"],
+      ["AA", "AA", "AA", "SS", "SS", "SS", "SS", ".."],
+      ["AA", "AA", "AA", "SS", "SS", "S.", "S.", "S."],
+    ],
+    [["AAA", "AAA", ".SS", ".SS", ".SS"]],
+  ),
 };
 
 // ---- held items (optional slot; configurable; never floating) --------------
 
-function itemViews(upright: PartView, overhead: PartView): PartDef["views"] {
-  return {
-    front: upright,
-    side: upright,
-    // Slung across the back: same art, drawn behind everything.
-    back: { ...upright, z: 8 },
-    overhead,
-  };
+// Every facing gets purpose-drawn art, because one upright stamp reused for
+// all four is what made weapons look broken:
+//   front    — held upright at the right hand; the stamp's anchor is the GRIP,
+//              which lands on the hand so the weapon occludes the fingers.
+//   side     — angled up-and-forward so the blade clears the head entirely
+//              (an upright blade collides with a chibi's 12-wide skull).
+//   back     — slung diagonally across the spine, drawn under the whole body
+//              (LPC's `universal_behind`): only the hilt above one shoulder and
+//              the tip below the opposite hip break the silhouette.
+//   overhead — foreshortened, seen from above, gripped at the hand.
+// Depth comes from the skeleton anchor (Z_IN_HAND / Z_SLUNG), never per-view.
+function itemViews(
+  front: PartView,
+  side: PartView,
+  back: PartView,
+  overhead: PartView,
+): PartDef["views"] {
+  return { front, side, back, overhead };
 }
 
 const itemSword: PartDef = {
@@ -976,8 +1043,36 @@ const itemSword: PartDef = {
       ],
     },
     {
-      anchor: [0, 4],
-      frames: [["....L", "...M.", "..M..", ".M...", "E...."]],
+      anchor: [1, 7],
+      frames: [
+        [".....L", "....LM", "...LM.", "..LM..", ".LM...", "EEE...", ".E....", ".E....", ".G...."],
+      ],
+    },
+    {
+      anchor: [7, 6],
+      frames: [
+        [
+          "...............G",
+          "..............EE",
+          ".............EE.",
+          "............EE..",
+          "..........MMM...",
+          "..........MM....",
+          ".........MM.....",
+          "........MM......",
+          ".......MM.......",
+          "......MM........",
+          ".....MM.........",
+          "....MM..........",
+          "...MM...........",
+          "..MM............",
+          ".MM.............",
+        ],
+      ],
+    },
+    {
+      anchor: [1, 0],
+      frames: [[".EE.", ".MM.", ".MM.", ".MM.", ".MM.", "..G."]],
     },
   ),
 };
@@ -995,8 +1090,36 @@ const itemStaff: PartDef = {
       ],
     },
     {
-      anchor: [0, 5],
-      frames: [[".....G", "....E.", "...E..", "..E...", ".E....", "E....."]],
+      anchor: [1, 7],
+      frames: [
+        ["....GG", "...EE.", "...E..", "..E...", "..E...", ".E....", ".E....", ".E....", ".E...."],
+      ],
+    },
+    {
+      anchor: [7, 6],
+      frames: [
+        [
+          "...............G",
+          "..............EE",
+          ".............EE.",
+          "............EE..",
+          "...........EE...",
+          "..........EE....",
+          ".........EE.....",
+          "........EE......",
+          ".......EE.......",
+          "......EE........",
+          ".....EE.........",
+          "....EE..........",
+          "...EE...........",
+          "..EE............",
+          ".EE.............",
+        ],
+      ],
+    },
+    {
+      anchor: [1, 0],
+      frames: [[".EE.", ".EE.", ".EE.", ".EE.", ".EE.", ".GG."]],
     },
   ),
 };
@@ -1014,8 +1137,36 @@ const itemAxe: PartDef = {
       ],
     },
     {
-      anchor: [0, 5],
-      frames: [["...MMM", "....MM", "...E..", "..E...", ".E....", "E....."]],
+      anchor: [1, 7],
+      frames: [
+        ["...MMM", "...MMM", "...EM.", "..E...", "..E...", ".E....", ".E....", ".E....", ".E...."],
+      ],
+    },
+    {
+      anchor: [7, 6],
+      frames: [
+        [
+          "............MMMM",
+          "............MMMM",
+          ".............EE.",
+          "............EE..",
+          "...........EE...",
+          "..........EE....",
+          ".........EE.....",
+          "........EE......",
+          ".......EE.......",
+          "......EE........",
+          ".....EE.........",
+          "....EE..........",
+          "...EE...........",
+          "..EE............",
+          ".EE.............",
+        ],
+      ],
+    },
+    {
+      anchor: [1, 0],
+      frames: [[".MM.", "MMMM", ".EE.", ".EE.", ".EE.", ".EE."]],
     },
   ),
 };
