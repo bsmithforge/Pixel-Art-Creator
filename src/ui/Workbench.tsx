@@ -5,6 +5,7 @@ import { paletteOf, type StyleProfile } from "../core/style/profile";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
 import { downloadLayersZip } from "../export/zip";
 import { downloadSheetZip } from "../export/spritesheet";
+import { downloadTilesetZip } from "../export/tileset";
 import { makeRecipeId, type Recipe } from "../export/recipe";
 import { ParamPanel } from "./ParamPanel";
 import { PreviewCanvas } from "./PreviewCanvas";
@@ -186,6 +187,15 @@ export function Workbench({
               Layers .zip
             </button>
           )}
+          {res?.layers && gen.id === "terrain-tileset" && (
+            <button
+              className="btn"
+              onClick={() => res.layers && downloadTilesetZip(baseName, res.layers, state.seed, values, palette, exportScale)}
+              title="Tileset + Wang-16 PNGs, with the mask→tile JSON mapping"
+            >
+              Tileset .zip
+            </button>
+          )}
           {res?.layers && gen.category === "sprite" && (
             <button
               className="btn"
@@ -215,6 +225,8 @@ export function Workbench({
                       onClick={() => setView(l.name)}
                     >
                       {l.name}
+                      {l.animation && l.animation.hold > 1 ? ` · ${l.animation.hold}×` : ""}
+                      {l.animation?.event ? ` · ${l.animation.event}` : ""}
                     </button>
                   ))}
                 </div>
