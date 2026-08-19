@@ -48,7 +48,6 @@ export function Workbench({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.genId, category]);
 
-  const palette = useMemo(() => paletteOf(style), [style]);
   const values = useMemo(
     () => (gen ? { ...defaultParams(gen, state.params), ...state.params } : {}),
     [gen, state.params],
@@ -66,6 +65,13 @@ export function Workbench({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gen, state.seed, paramsKey, style]);
+
+  // Generators may re-light the style (backgrounds do, for time of day) and
+  // hand back the palette their indices refer to; fall back to the profile's.
+  const palette = useMemo(
+    () => result?.res?.palette ?? paletteOf(style),
+    [result, style],
+  );
 
   const [view, setView] = useState("composed");
   useEffect(() => setView("composed"), [gen?.id]);

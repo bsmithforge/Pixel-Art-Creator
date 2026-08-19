@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { GENERATORS } from "../core/gen/registry";
 import { defaultParams } from "../core/gen/types";
 import { paletteOf, type StyleProfile } from "../core/style/profile";
+import { THEME_IDS } from "../core/gen/background/themes";
+import type { Palette } from "../core/palette";
 import type { PixelBuffer } from "../core/pixelbuffer";
 import type { Recipe } from "../export/recipe";
 import { Thumb } from "./PreviewCanvas";
@@ -28,20 +30,28 @@ export function DebugTab({
       const variants: { label: string; params: Record<string, string> }[] =
         gen.id === "character-sprite"
           ? ["front", "side", "back", "overhead"].map((facing) => ({ label: `${gen.name} — ${facing}`, params: { facing } }))
-          : [{ label: gen.name, params: {} }];
+          : gen.id === "parallax-bg"
+            ? // One row per theme: a theme can regress on its own without
+              // moving any of the others, and that is invisible in one row.
+              THEME_IDS.map((theme) => ({ label: `${gen.name} — ${theme}`, params: { theme } }))
+            : [{ label: gen.name, params: {} }];
       return variants.map(({ label, params }) => {
-        const rows: { seed: string; buffer: PixelBuffer | null }[] = Array.from({ length: 8 }, (_, i) => {
+        const rows: { seed: string; buffer: PixelBuffer | null; palette: Palette }[] = Array.from({ length: 8 }, (_, i) => {
           const seed = `golden-${i + 1}`;
           try {
-            return { seed, buffer: gen.generate(seed, { ...defaultParams(gen), ...params }, style).composed };
+            const res = gen.generate(seed, { ...defaultParams(gen), ...params }, style);
+            // Generators that derive their own colors (backgrounds re-light
+            // the profile per hour) hand back the palette their indices refer
+            // to; resolving those against the style's table paints garbage.
+            return { seed, buffer: res.composed, palette: res.palette ?? palette };
           } catch {
-            return { seed, buffer: null };
+            return { seed, buffer: null, palette };
           }
         });
         return { key: label, label, rows };
       });
     });
-  }, [style]);
+  }, [style, palette]);
 
   return (
     <div className="debug-tab">
@@ -54,7 +64,7 @@ export function DebugTab({
             <h4>{label}</h4>
             <div className="gallery-row">
               {rows.map((r) =>
-                r.buffer ? <Thumb key={r.seed} buffer={r.buffer} colorTable={palette.table} title={r.seed} /> : null,
+                r.buffer ? <Thumb key={r.seed} buffer={r.buffer} colorTable={r.palette.table} title={r.seed} /> : null,
               )}
             </div>
           </section>

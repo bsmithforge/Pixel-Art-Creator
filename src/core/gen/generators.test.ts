@@ -2,12 +2,22 @@ import { describe, expect, it } from "vitest";
 import { STYLE_PRESETS } from "../style/profile";
 import { defaultParams } from "./types";
 import { parallaxBackground } from "./background";
+import { THEME_IDS } from "./background/themes";
+import type { PixelBuffer } from "../pixelbuffer";
 import { testPattern } from "./debug/testPattern";
 
 const style = STYLE_PRESETS[0];
 
+/** How many pixels differ between two columns — the seam-check primitive. */
+function columnDiff(buf: PixelBuffer, xa: number, xb: number): number {
+  let n = 0;
+  for (let y = 0; y < buf.height; y++) if (buf.get(xa, y) !== buf.get(xb, y)) n++;
+  return n;
+}
+
 describe("parallax background", () => {
   const params = defaultParams(parallaxBackground);
+  const at = (extra: Record<string, string | number | boolean> = {}) => ({ ...params, ...extra });
 
   it("same recipe ⇒ byte-identical output", () => {
     const a = parallaxBackground.generate("seed-1", params, style);
@@ -22,19 +32,20 @@ describe("parallax background", () => {
     expect(a.composed.data).not.toEqual(b.composed.data);
   });
 
-  it("sub-seed isolation: changing star density leaves ridges untouched", () => {
-    const a = parallaxBackground.generate("seed-1", params, style);
-    const b = parallaxBackground.generate("seed-1", { ...params, stars: 0.9 }, style);
-    const ridgeA = a.layers!.find((l) => l.name === "ridge-near")!;
-    const ridgeB = b.layers!.find((l) => l.name === "ridge-near")!;
-    expect(ridgeA.buffer.data).toEqual(ridgeB.buffer.data);
-    const starsA = a.layers!.find((l) => l.name === "stars")!;
-    const starsB = b.layers!.find((l) => l.name === "stars")!;
-    expect(starsA.buffer.data).not.toEqual(starsB.buffer.data);
+  it("sub-seed isolation: changing star density leaves terrain untouched", () => {
+    // Stars are gated by the hour, so this has to be asked at night — under
+    // the default day params the star layer is empty at every density.
+    const base = at({ timeOfDay: "night", stars: 0.2 });
+    const a = parallaxBackground.generate("seed-1", base, style);
+    const b = parallaxBackground.generate("seed-1", { ...base, stars: 0.9 }, style);
+    const near = (r: typeof a) => r.layers!.find((l) => l.name === "plane-near")!;
+    expect(near(a).buffer.data).toEqual(near(b).buffer.data);
+    const stars = (r: typeof a) => r.layers!.find((l) => l.name === "stars")!;
+    expect(stars(a).buffer.data).not.toEqual(stars(b).buffer.data);
   });
 
   it("honors the size param", () => {
-    const r = parallaxBackground.generate("s", { ...params, size: "480x270" }, style);
+    const r = parallaxBackground.generate("s", at({ size: "480x270" }), style);
     expect(r.width).toBe(480);
     expect(r.height).toBe(270);
     expect(r.composed.width).toBe(480);
@@ -47,45 +58,84 @@ describe("parallax background", () => {
       "stars",
       "celestial",
       "clouds",
-      "ridge-far",
+      "plane-far",
       "fog-far",
-      "ridge-mid",
+      "plane-mid",
       "fog-mid",
-      "ridge-near",
+      "plane-near",
+      "flowers",
     ]);
     // scroll factors increase with nearness
-    const scrolls = r.layers!.filter((l) => l.name.startsWith("ridge")).map((l) => l.meta!.scrollX);
+    const scrolls = r.layers!.filter((l) => l.name.startsWith("plane")).map((l) => l.meta!.scrollX);
     expect(scrolls).toEqual([...scrolls].sort((a, b) => a - b));
     for (const l of r.layers!) expect(l.meta).toBeDefined();
   });
 
-  it("layers marked loop tile seamlessly (column 0 continues column W-1)", () => {
-    const r = parallaxBackground.generate("wrap-seed", { ...params, fog: false }, style);
-    const ridge = r.layers!.find((l) => l.name === "ridge-near")!.buffer;
-    // silhouette height at x=0 must continue from x=W-1 within 1px (despike tolerance)
-    const topAt = (x: number): number => {
-      for (let y = 0; y < ridge.height; y++) if (ridge.get(x, y) !== 0) return y;
-      return ridge.height;
-    };
-    expect(Math.abs(topAt(0) - topAt(ridge.width - 1))).toBeLessThanOrEqual(2);
-  });
-
-  it("sky covers every pixel (no holes in the composed image)", () => {
+  it("returns the palette its indices refer to", () => {
     const r = parallaxBackground.generate("s", params, style);
-    expect([...r.composed.data].every((v) => v !== 0)).toBe(true);
+    expect(r.palette).toBeDefined();
+    // Every index written by every layer must resolve in that palette, or the
+    // renderer paints from the wrong table.
+    for (const l of r.layers!) {
+      for (const v of l.buffer.data) expect(v).toBeLessThan(r.palette!.size);
+    }
   });
 
-  it("ridges param controls the ridge layer count", () => {
-    const r = parallaxBackground.generate("s", { ...params, ridges: 1 }, style);
+  it("layers marked loop tile seamlessly on X", () => {
+    const r = parallaxBackground.generate("wrap-seed", params, style);
+    for (const layer of r.layers!.filter((l) => l.meta?.loop)) {
+      const buf = layer.buffer;
+      const W = buf.width;
+      let interior = 0;
+      for (let x = 0; x < W - 1; x++) interior += columnDiff(buf, x, x + 1);
+      interior /= W - 1;
+      const seam = columnDiff(buf, W - 1, 0);
+      // A seam is only a seam if it is discontinuous *relative to* how much
+      // the layer changes column to column anyway.
+      expect(seam, `${layer.name} seam`).toBeLessThanOrEqual(Math.max(4, interior * 4));
+    }
+  });
+
+  it("the backdrop covers every pixel (no holes in the composed image)", () => {
+    for (const theme of THEME_IDS) {
+      const r = parallaxBackground.generate("s", at({ theme }), style);
+      expect([...r.composed.data].every((v) => v !== 0), `${theme} has holes`).toBe(true);
+    }
+  });
+
+  it("the planes param controls the depth plane count", () => {
+    const r = parallaxBackground.generate("s", at({ planes: 1 }), style);
     const names = r.layers!.map((l) => l.name);
-    expect(names).toContain("ridge-near");
-    expect(names).not.toContain("ridge-far");
+    expect(names).toContain("plane-near");
+    expect(names).not.toContain("plane-far");
   });
 
-  it("renders in every preset style", () => {
+  it("the 8-bit era caps planes and drops fog", () => {
+    const r = parallaxBackground.generate("s", at({ era: "8bit", planes: 3 }), style);
+    const names = r.layers!.map((l) => l.name);
+    expect(names.filter((n) => n.startsWith("plane-")).length).toBe(2);
+    expect(names.some((n) => n.startsWith("fog-"))).toBe(false);
+  });
+
+  it("skyless themes pin the hour, so time of day cannot wash them out", () => {
+    for (const theme of ["cave", "space"]) {
+      const day = parallaxBackground.generate("s", at({ theme, timeOfDay: "day" }), style);
+      const night = parallaxBackground.generate("s", at({ theme, timeOfDay: "night" }), style);
+      expect(day.composed.data, theme).toEqual(night.composed.data);
+    }
+  });
+
+  it("renders every theme × era × time in every preset style", () => {
     for (const preset of STYLE_PRESETS) {
-      const r = parallaxBackground.generate("s", params, preset);
-      expect(r.composed.data.length).toBe(320 * 180);
+      for (const theme of THEME_IDS) {
+        for (const era of ["8bit", "16bit"]) {
+          for (const timeOfDay of ["day", "sunset", "night", "dawn"]) {
+            const r = parallaxBackground.generate("smoke", at({ theme, era, timeOfDay }), preset);
+            expect(r.composed.data.length, `${preset.id}/${theme}/${era}/${timeOfDay}`).toBe(320 * 180);
+            expect(r.layers!.length).toBeGreaterThan(0);
+          }
+        }
+      }
     }
   });
 });

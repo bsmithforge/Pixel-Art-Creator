@@ -119,6 +119,50 @@ export function hslToRgb(h: number, s: number, l: number): [number, number, numb
   ];
 }
 
+/** Shortest-path hue interpolation, degrees. */
+export function mixHue(h1: number, h2: number, t: number): number {
+  let d = ((h2 - h1 + 540) % 360) - 180;
+  return (h1 + d * t + 360) % 360;
+}
+
+/** Interpolate two hex colors in HSL (shortest hue path). */
+export function mixHexHsl(a: string, b: string, t: number): string {
+  const [h1, s1, l1] = rgbToHsl(...hexToRgb(a));
+  const [h2, s2, l2] = rgbToHsl(...hexToRgb(b));
+  // Achromatic ends contribute no hue — take the other end's.
+  const h = s1 < 0.03 ? h2 : s2 < 0.03 ? h1 : mixHue(h1, h2, t);
+  return rgbToHex(...hslToRgb(h, s1 + (s2 - s1) * t, l1 + (l2 - l1) * t));
+}
+
+/**
+ * Resample a ramp to n shades by piecewise HSL interpolation along it —
+ * how one preset ramp serves every bit-depth era without losing its hues.
+ */
+export function resampleRamp(colors: readonly string[], n: number): string[] {
+  if (n === colors.length) return [...colors];
+  if (colors.length === 1) return Array(n).fill(colors[0]);
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = (n === 1 ? 0.5 : i / (n - 1)) * (colors.length - 1);
+    const j = Math.min(colors.length - 2, Math.floor(p));
+    out.push(mixHexHsl(colors[j], colors[j + 1], p - j));
+  }
+  return out;
+}
+
+/** Apply an HSL transform to every color of a ramp. */
+export function mapRamp(
+  colors: readonly string[],
+  fn: (h: number, s: number, l: number, t: number) => [number, number, number],
+): string[] {
+  return colors.map((c, i) => {
+    const [h, s, l] = rgbToHsl(...hexToRgb(c));
+    const t = colors.length === 1 ? 0.5 : i / (colors.length - 1);
+    const [h2, s2, l2] = fn(h, s, l, t);
+    return rgbToHex(...hslToRgb(h2, Math.max(0, Math.min(1, s2)), Math.max(0, Math.min(1, l2))));
+  });
+}
+
 export interface RampOptions {
   /** Total hue swing dark → light, in degrees. Negative reverses direction. */
   hueShiftDeg?: number;

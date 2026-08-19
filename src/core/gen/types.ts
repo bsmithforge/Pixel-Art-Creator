@@ -3,6 +3,7 @@
 // means writing new UI.
 
 import type { PixelBuffer } from "../pixelbuffer";
+import type { Palette } from "../palette";
 import type { StyleProfile } from "../style/profile";
 
 export type ParamValue = number | string | boolean;
@@ -42,6 +43,13 @@ export interface GenResult {
   composed: PixelBuffer;
   /** Present when the asset exports as separate layers (e.g. parallax). */
   layers?: LayerResult[];
+  /**
+   * Palette the indices in this result refer to. Present when a generator
+   * derives its own colors from the style (e.g. backgrounds re-light the
+   * profile for time of day); callers must prefer it over `paletteOf(style)`
+   * or the render will resolve indices against the wrong table.
+   */
+  palette?: Palette;
 }
 
 export type Category = "background" | "terrain" | "sprite" | "debug";
