@@ -251,20 +251,25 @@ describe("mannequin rig", () => {
       rowSpan(profile.female, profile.pose.shoulderL.y + 1 + offset)[1]);
     expect(profileChestRights.filter(right => right === Math.max(...profileChestRights))).toHaveLength(2);
   });
-  it("gives the shortest full-muscle female profile a low bust curve without a nipple spike", () => {
-    const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);
-    const pose = neutralRig(short, "side");
-    const torso = bodyLayers(short, "side", pose, { muscleSize: 1, femaleBody: true }).find(layer => layer.name === "torso")!.mask;
-    const right = (y: number): number => {
-      const xs = Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
-      return Math.max(...xs);
-    };
-    const rows = pose.hipL.y - pose.shoulderL.y + 1;
-    const apexY = pose.shoulderL.y + Math.round((rows - 1) * 0.30);
-    const upperRib = right(apexY - 2);
-    expect([right(apexY - 1), right(apexY), right(apexY + 1), right(apexY + 2), right(apexY + 3)]).toEqual([
-      upperRib + 1, upperRib + 2, upperRib + 2, upperRib + 1, upperRib,
-    ]);
+  it("gives the female profile a bust over several rows, never a one-row spike, and a seat behind", () => {
+    for (const height of [MIN_FIGURE_HEIGHT, BODY_PLAN.figureH]) {
+      const plan = bodyPlanForHeight(height);
+      const pose = neutralRig(plan, "side");
+      const edges = (female: boolean) => {
+        const torso = bodyLayers(plan, "side", pose, { muscleSize: 1, femaleBody: female }).find(layer => layer.name === "torso")!.mask;
+        const xs = (y: number) => Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
+        return { right: (y: number) => Math.max(...xs(y)), left: (y: number) => Math.min(...xs(y)) };
+      };
+      const male = edges(false), female = edges(true);
+      const rows = Array.from({ length: pose.hipL.y - pose.shoulderL.y + 1 }, (_, i) => pose.shoulderL.y + i);
+      const bustRows = rows.filter(y => female.right(y) > male.right(y));
+      expect(bustRows.length, `${height}: bust rows`).toBeGreaterThanOrEqual(2);
+      const seatRows = rows.filter(y => female.left(y) < male.left(y));
+      expect(seatRows.length, `${height}: seat rows`).toBeGreaterThanOrEqual(2);
+      // No single-row spike: the widest row is shared with a neighbour.
+      const widest = Math.max(...rows.map(y => female.right(y)));
+      expect(rows.filter(y => female.right(y) === widest).length).toBeGreaterThanOrEqual(2);
+    }
   });
   it("smooths the shortest full-muscle female seat without a single-pixel apex", () => {
     const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);

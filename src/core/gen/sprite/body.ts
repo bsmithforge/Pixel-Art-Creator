@@ -393,7 +393,6 @@ export function bodyLayers(
   // following rows form the breast curve; centering the widest row made it
   // read as a pointed shelf instead of weight carried below the upper chest.
   const bustRow = Math.round((rowsN - 1) * 0.30);
-  const seatRow = Math.round((rowsN - 1) * 0.84);
   // Landmarks as fractions of trunk height: chest to 0.3, waist at 0.65, pelvis at 1.
   const upperTrunkW = 9 + Math.round(2 * muscle);
   const baseChestW = 12 + Math.round(3 * muscle);
@@ -413,38 +412,44 @@ export function bodyLayers(
     if (t < 0.65) return Math.round(underBustW - (t - taperStart) / (0.65 - taperStart) * (underBustW - waistW));
     return Math.round(waistW + (t - 0.65) / 0.35 * (pelvisW - waistW));
   };
-  const baseSideChestW = 8 + Math.round(2 * muscle);
-  const maleSideChestW = baseSideChestW - 1;
-  const sideWaistW = Math.max(6, Math.round(baseSideChestW + 1 - 3 * chestToGut));
-  const baseSidePelvisW = 8 + Math.round(2 * muscle);
-  const sideWidths = (t: number): number => {
-    if (t < 0.08) return maleSideChestW;
-    if (t < 0.32) return maleSideChestW;
-    if (t < 0.65) return sideWaistW;
-    return femaleBody ? baseSidePelvisW : baseSidePelvisW - 1;
+  // Profile trunk as an artist draws it: a back line and a front line off the
+  // spine. Back: straight from the shoulders to the small of the back, then
+  // the seat swells behind (two pixels on a female frame, one on a male) and
+  // tucks back in at the hip. Front: chest carried forward, the bust a pixel
+  // further over its rows, then the belly — forward for a gut, hollowed for
+  // a deep V — and the pelvis plumb again.
+  const seatBack = (t: number): number => {
+    const depth = femaleBody ? 2 : 1;
+    if (t < 0.62) return 0;
+    if (t < 0.72) return 1;
+    if (t < 0.92) return depth;
+    return Math.max(1, depth - 1);
   };
+  const frontLine = (t: number): number => {
+    let f = 0;
+    if (t >= 0.08 && t < 0.42) f += 1;                          // chest
+    if (femaleBody && t >= 0.24 && t < 0.42) f += 1;            // bust
+    if (t >= 0.45 && t < 0.7) f += chestToGut < 0.35 ? 1 : chestToGut > 0.75 ? -1 : 0; // belly / V
+    // The pelvis tucks into the thigh: a belly never shelves out over the leg.
+    if (t >= 0.85) f -= 1;
+    return f;
+  };
+  const sideBackHalf = 3 + Math.round(muscle);
+  const sideFrontHalf = 3 + Math.round(muscle);
   for (let i = 0; i < rowsN; i++) {
     const t = rowsN === 1 ? 0 : i / (rowsN - 1);
     const y = shoulderC.y + i;
     const x = Math.round(shoulderC.x + (hipC.x - shoulderC.x) * t);
-    const w = side ? sideWidths(t) : frontWidths(t, i);
-    const shift = side ? (t < 0.32 ? 1 : 0) : 0;
-    let left = x + shift - Math.floor((w - 1) / 2);
-    let right = left + w - 1;
-    if (side && femaleBody && i >= bustRow - 1 && i <= bustRow + 3) {
-      // A round profile at this scale needs shoulders around its plateau:
-      // project 1, 2, 2, then 1 pixels across four rows. The fullest rows sit
-      // low, so the mass hangs from the chest instead of ending in a point.
-      left = x + 1 - Math.floor((maleSideChestW - 1) / 2);
-      right = left + maleSideChestW - 1;
-      if (i <= bustRow + 2) right += i === bustRow || i === bustRow + 1 ? 2 : 1;
-    } else if (side && femaleBody && i >= seatRow - 1) {
-      // Ease out from the waist edge before a restrained two-row plateau.
-      // Starting from an already rear-shifted pelvis stacked two offsets and
-      // turned the entire lower torso into a large triangle.
-      left = x - Math.floor((sideWaistW - 1) / 2);
-      right = left + baseSidePelvisW - 1;
-      if (i === seatRow || i === seatRow + 1) left -= 1;
+    let left: number;
+    let right: number;
+    if (side) {
+      const trapNarrow = t < 0.08 ? 1 : 0;
+      left = x - sideBackHalf + trapNarrow - seatBack(t);
+      right = x + sideFrontHalf - trapNarrow + frontLine(t);
+    } else {
+      const w = frontWidths(t, i);
+      left = x - Math.floor((w - 1) / 2);
+      right = left + w - 1;
     }
     for (let px = left; px <= right; px++) trunk.set(px, y, 1);
   }
@@ -468,8 +473,9 @@ export function bodyLayers(
   const neckRows = Math.max(1, shoulderC.y - neckTop);
   for (let y = neckTop; y <= shoulderC.y; y++) {
     const t = (y - neckTop) / neckRows;
-    const half = neckHalfW + Math.round(t * (side ? 1 : 2));
-    fillRectMask(neck, pose.neck.x - half + (side && t > 0.5 ? -1 : 0), y, pose.neck.x + half, y);
+    const grow = Math.round(t * 2);
+    // In profile the nape is a straight line; only the throat side widens.
+    fillRectMask(neck, pose.neck.x - neckHalfW - (side ? 0 : grow), y, pose.neck.x + neckHalfW + grow, y);
   }
   if (!side) {
     // One broad row below the neck creates the readable trap slope; the
@@ -477,7 +483,7 @@ export function bodyLayers(
     const trapHalfW = 3 + Math.round(2 * muscle);
     fillRectMask(neck, pose.neck.x - trapHalfW, shoulderC.y - 1, pose.neck.x + trapHalfW, shoulderC.y - 1);
   } else {
-    // Profile traps carry more mass behind the neck and descend into the chest.
+    // Profile traps: from the trunk's back edge to the throat, never behind it.
     const trapBack = 2 + Math.round(muscle);
     const trapFront = 2 + Math.round(2 * muscle);
     fillRectMask(neck, pose.neck.x - trapBack, shoulderC.y - 1, pose.neck.x + trapFront, shoulderC.y - 1);
