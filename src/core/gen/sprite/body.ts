@@ -458,7 +458,9 @@ export function bodyLayers(
   // Not a stalk: the neck starts a row INSIDE the jaw (the chin overlaps it)
   // and widens every row into the trapezius, so the head sits in the
   // shoulders instead of on a post.
-  const neckHalfW = 1 + Math.floor(muscle * 1.25);
+  // Neck width is ½–⅔ of the head (Slynyrd 17): 5px on a 9px head, 7px on
+  // a muscular one — a 3px neck is what made the head a ball on a stick.
+  const neckHalfW = Math.max(2, Math.round(plan.headW * (0.55 + 0.12 * muscle) / 2));
   const neckTop = pose.neck.y - 1;
   const neckRows = Math.max(1, shoulderC.y - neckTop);
   for (let y = neckTop; y <= shoulderC.y; y++) {

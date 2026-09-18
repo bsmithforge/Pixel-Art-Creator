@@ -76,7 +76,7 @@ export const RANGES = {
   armLength: { min: 0.85, max: 1.15 },
   legLength: { min: 0.85, max: 1.15 },
   shoulderWidth: { min: 0.85, max: 1.15 },
-  headSize: { min: 0.9, max: 1.3 },
+  headSize: { min: 0.9, max: 1.45 },
 } as const;
 
 const clamp = (v: number, { min, max }: { min: number; max: number }): number => Math.min(max, Math.max(min, v));
@@ -104,8 +104,10 @@ export function rollCharacter(seed: string): Character {
     armLength: roundTo(rng.sub("arms").float(RANGES.armLength.min, RANGES.armLength.max), 0.05),
     legLength: roundTo(rng.sub("legs").float(RANGES.legLength.min, RANGES.legLength.max), 0.05),
     shoulderWidth: roundTo(clamp(rng.sub("shoulders").float(0.9, 1.1) + (female ? -0.05 : 0.03), RANGES.shoulderWidth), 0.05),
-    // Biased above the 5-head reference: 16-bit heroes carry a slightly big head.
-    headSize: roundTo(rng.sub("head").float(1.0, 1.25), 0.05),
+    // Well above the 5-head reference: a 16-bit hero head is ~4 heads' worth
+    // of stature (Slynyrd's 26×32 dummy, Chrono Trigger), so the roll lives
+    // between 1.15 and 1.35 (9–11 rows on a 40px figure).
+    headSize: roundTo(rng.sub("head").float(1.15, 1.35), 0.05),
     face: {
       eyes: pick(EYE_STYLES, "eyes"),
       brow: pick(BROW_STYLES, "brow"),
