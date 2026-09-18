@@ -82,6 +82,41 @@ export const BODY_PLAN: BodyPlan = {
   upperArmH: 7, forearmH: 7, thighH: 7, shinH: 7,
 };
 
+export const MIN_FIGURE_HEIGHT = 34;
+export const MAX_FIGURE_HEIGHT = 44;
+
+/**
+ * Derive a proportionally sound vertical rig while preserving the 32×48 cell,
+ * ground line, and horizontal build. Height is deliberately integer-valued:
+ * fractional pixel stature would only make adjacent slider values alias.
+ */
+export function bodyPlanForHeight(value: number): BodyPlan {
+  const requested = Number.isFinite(value) ? Math.round(value) : BODY_PLAN.figureH;
+  const figureH = Math.max(MIN_FIGURE_HEIGHT, Math.min(MAX_FIGURE_HEIGHT, requested));
+  const headH = Math.round(figureH / 5);
+  const neckH = 2;
+  const legH = Math.round(figureH * 0.4);
+  const trunkH = figureH - headH - neckH - legH;
+  const legSegments = legH - 2;
+  const thighH = Math.floor(legSegments / 2);
+  const shinH = legSegments - thighH;
+  const upperArmH = Math.floor(trunkH / 2);
+  const forearmH = trunkH - upperArmH;
+  return {
+    ...BODY_PLAN,
+    figureH,
+    top: BODY_PLAN.soleY - figureH + 1,
+    headH,
+    neckH,
+    trunkH,
+    legH,
+    upperArmH,
+    forearmH,
+    thighH,
+    shinH,
+  };
+}
+
 /** Fail fast when an edited plan crosses a pixel-readability threshold. */
 export function validateBodyPlan(plan: BodyPlan): string[] {
   const errors: string[] = [];
@@ -116,6 +151,8 @@ export interface RasterLayer {
    * treat them as a nearer object and halo them.
    */
   shade?: PixelBuffer;
+  /** Strength of the authored definition marks (0 hides them, 1 is full). */
+  shadeStrength?: number;
 }
 
 export function maskOf(plan: BodyPlan): PixelBuffer {
@@ -229,10 +266,19 @@ export function fillTaperedMassMask(
  * fists, and a jaw under a hair mass. Muscle definition at this size is a
  * few placed dark pixels (pecs, navel, knees), never gradients.
  */
-export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): RasterLayer[] {
+export function bodyLayers(
+  plan: BodyPlan,
+  facing: Facing,
+  pose: BodyPose,
+  muscleSize = 0.6,
+  muscleDefinition = 0.6,
+  femaleBody = false,
+): RasterLayer[] {
   const layers: RasterLayer[] = [];
   const side = facing === "side";
   const cx = plan.centerX;
+  const muscle = clamp01(muscleSize);
+  const definition = clamp01(muscleDefinition);
   const add = (name: string, role: Role, tone: number, depth: number, form: Form, mask: PixelBuffer): void => {
     layers.push({ name, role, tone, depth, form, mask });
   };
@@ -246,10 +292,14 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
     const ankle = pose[`foot${sideId}`];
     const z = ankle.z;
     const mask = maskOf(plan);
-    fillTaperedCapsuleMask(mask, hip, knee, 2.4, 1.7);
+    const thighRadius = 1.85 + 0.9 * muscle;
+    const kneeRadius = 1.4 + 0.5 * muscle;
+    const calfRadius = 1.55 + 0.75 * muscle;
+    const ankleRadius = 1.05 + 0.25 * muscle;
+    fillTaperedCapsuleMask(mask, hip, knee, thighRadius, kneeRadius);
     const calf = lerp(knee, ankle, 0.4);
-    fillTaperedCapsuleMask(mask, knee, calf, 1.7, 2.0);
-    fillTaperedCapsuleMask(mask, calf, ankle, 2.0, 1.2);
+    fillTaperedCapsuleMask(mask, knee, calf, kneeRadius, calfRadius);
+    fillTaperedCapsuleMask(mask, calf, ankle, calfRadius, ankleRadius);
     add(`leg-${sideId}`, "skin", z < 0 ? farTone : 0.6, 20 + z, "cylinder", mask);
 
     const boot = maskOf(plan);
@@ -260,15 +310,34 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
     const top = grounded ? Math.max(plan.soleY - 2, ankle.y) : ankle.y;
     const bottom = top + 2;
     if (side) {
-      // Heel two columns behind the ankle, toe three ahead: a boot, not a dot.
-      fillRectMask(boot, ankle.x - 2, top, ankle.x + 3, bottom);
-      if (attitude === "heel") { boot.set(ankle.x + 2, bottom, 0); boot.set(ankle.x + 3, bottom, 0); } // toe raised
-      if (attitude === "toe") { boot.set(ankle.x - 2, bottom, 0); boot.set(ankle.x - 1, bottom, 0); } // heel raised
-      if (attitude === "lift") { boot.set(ankle.x - 2, bottom, 0); boot.set(ankle.x + 3, top, 0); } // hangs toe-down
+      // Profile feet taper from the ankle through the instep to a distinct
+      // heel/toe sole. Each attitude authors its contact edge instead of
+      // carving two pixels out of the same rectangular clog.
+      fillRectMask(boot, ankle.x - 1, top, ankle.x + 1, top);
+      if (attitude === "heel") {
+        fillRectMask(boot, ankle.x - 2, top + 1, ankle.x + 2, top + 1);
+        fillRectMask(boot, ankle.x - 2, bottom, ankle.x - 1, bottom);
+      } else if (attitude === "toe") {
+        fillRectMask(boot, ankle.x - 1, top + 1, ankle.x + 3, top + 1);
+        fillRectMask(boot, ankle.x + 1, bottom, ankle.x + 3, bottom);
+      } else if (attitude === "lift" || attitude === "sole") {
+        fillRectMask(boot, ankle.x - 1, top + 1, ankle.x + 2, top + 1);
+        fillRectMask(boot, ankle.x, bottom, ankle.x + 2, bottom);
+      } else {
+        fillRectMask(boot, ankle.x - 2, top + 1, ankle.x + 2, top + 1);
+        fillRectMask(boot, ankle.x - 2, bottom, ankle.x + 3, bottom);
+      }
     } else {
       const outward = sideId === "L" ? -1 : 1;
-      // Boot is wider than the ankle and sits a pixel further out than in.
-      fillRectMask(boot, ankle.x - 2 + (outward < 0 ? -1 : 0), top, ankle.x + 2 + (outward > 0 ? 1 : 0), bottom);
+      // Front/back: a narrow ankle opens toward the outside edge, then settles
+      // into a five-pixel sole. Airborne feet keep the bottom row shorter so a
+      // visible sole still reads as a foot rather than another block.
+      fillRectMask(boot, ankle.x - 1, top, ankle.x + 1, top);
+      fillRectMask(boot, ankle.x - 1 + Math.min(0, outward), top + 1,
+        ankle.x + 1 + Math.max(0, outward), top + 1);
+      if (grounded) fillRectMask(boot, ankle.x - 2, bottom, ankle.x + 2, bottom);
+      else fillRectMask(boot, ankle.x - 1 + Math.min(0, outward), bottom,
+        ankle.x + 1 + Math.max(0, outward), bottom);
     }
     add(`foot-${sideId}`, "skin", attitude === "sole" ? 0.3 : z < 0 ? 0.4 : 0.5, 21 + z, "flat", boot);
   }
@@ -278,32 +347,85 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   const hipC = midpoint(pose.hipL, pose.hipR);
   const trunk = maskOf(plan);
   const rowsN = hipC.y - shoulderC.y + 1;
+  // The bust apex sits low in the chest mass. In profile the preceding and
+  // following rows form the breast curve; centering the widest row made it
+  // read as a pointed shelf instead of weight carried below the upper chest.
+  const bustRow = Math.round((rowsN - 1) * 0.30);
+  const seatRow = Math.round((rowsN - 1) * 0.84);
   // Landmarks as fractions of trunk height: chest to 0.3, waist at 0.65, pelvis at 1.
-  const frontWidths = (t: number): number => {
-    if (t < 0.08) return plan.shoulderW - 6;          // under the trapezius; deltoids widen it
-    if (t < 0.32) return plan.shoulderW - 2;          // chest / lats
-    if (t < 0.65) return Math.round(plan.shoulderW - 2 - (t - 0.32) / 0.33 * (plan.shoulderW - 2 - (plan.hipW - 2)));
-    return Math.round(plan.hipW - 2 + (t - 0.65) / 0.35 * 2);   // pelvis flare
+  const upperTrunkW = 9 + Math.round(2 * muscle);
+  const baseChestW = 12 + Math.round(3 * muscle);
+  const maleChestW = baseChestW - 1;
+  const waistW = 8 + Math.round(2 * muscle);
+  const pelvisW = 10 + Math.round(muscle) + (femaleBody ? 1 : -1);
+  const frontWidths = (t: number, row: number): number => {
+    if (t < 0.08) return upperTrunkW;                  // under the trapezius; deltoids widen it
+    if (!femaleBody && t < 0.32) return maleChestW;    // flatter, straighter ribcage
+    if (femaleBody && (row === bustRow || row === bustRow + 1)) return baseChestW;
+    if (femaleBody && t < 0.14) return baseChestW - 1; // upper chest stays restrained
+    const underBustW = femaleBody ? baseChestW - 1 : maleChestW;
+    if (femaleBody && t < 0.39) return underBustW;     // taper before the waist
+    const taperStart = femaleBody ? 0.39 : 0.32;
+    if (t < 0.65) return Math.round(underBustW - (t - taperStart) / (0.65 - taperStart) * (underBustW - waistW));
+    return Math.round(waistW + (t - 0.65) / 0.35 * (pelvisW - waistW));
   };
-  const sideWidths = (t: number): number => (t < 0.32 ? 9 : t < 0.65 ? 8 : 9);
+  const baseSideChestW = 8 + Math.round(2 * muscle);
+  const maleSideChestW = baseSideChestW - 1;
+  const sideWaistW = 7 + Math.round(2 * muscle);
+  const baseSidePelvisW = 8 + Math.round(2 * muscle);
+  const sideWidths = (t: number): number => {
+    if (t < 0.08) return maleSideChestW;
+    if (t < 0.32) return maleSideChestW;
+    if (t < 0.65) return sideWaistW;
+    return femaleBody ? baseSidePelvisW : baseSidePelvisW - 1;
+  };
   for (let i = 0; i < rowsN; i++) {
     const t = rowsN === 1 ? 0 : i / (rowsN - 1);
     const y = shoulderC.y + i;
     const x = Math.round(shoulderC.x + (hipC.x - shoulderC.x) * t);
-    const w = side ? sideWidths(t) : frontWidths(t);
-    // Profile S-curve: chest carried forward, seat carried back.
-    const shift = side ? (t < 0.32 ? 1 : t > 0.7 ? -1 : 0) : 0;
-    const left = x + shift - Math.floor((w - 1) / 2);
-    for (let k = 0; k < w; k++) trunk.set(left + k, y, 1);
+    const w = side ? sideWidths(t) : frontWidths(t, i);
+    const shift = side ? (t < 0.32 ? 1 : 0) : 0;
+    let left = x + shift - Math.floor((w - 1) / 2);
+    let right = left + w - 1;
+    if (side && femaleBody && i >= bustRow - 1 && i <= bustRow + 3) {
+      // A round profile at this scale needs shoulders around its plateau:
+      // project 1, 2, 2, then 1 pixels across four rows. The fullest rows sit
+      // low, so the mass hangs from the chest instead of ending in a point.
+      left = x + 1 - Math.floor((maleSideChestW - 1) / 2);
+      right = left + maleSideChestW - 1;
+      if (i <= bustRow + 2) right += i === bustRow || i === bustRow + 1 ? 2 : 1;
+    } else if (side && femaleBody && i >= seatRow - 1) {
+      // Ease out from the waist edge before a restrained two-row plateau.
+      // Starting from an already rear-shifted pelvis stacked two offsets and
+      // turned the entire lower torso into a large triangle.
+      left = x - Math.floor((sideWaistW - 1) / 2);
+      right = left + baseSidePelvisW - 1;
+      if (i === seatRow || i === seatRow + 1) left -= 1;
+    }
+    for (let px = left; px <= right; px++) trunk.set(px, y, 1);
+  }
+  if (!side) {
+    // The clavicle row belongs to the torso, not either arm. Bridging the two
+    // shoulder joints here gives every pose and every muscle size a real
+    // overlap with both deltoid caps instead of relying on diagonal contact.
+    fillRectMask(trunk, pose.shoulderL.x, shoulderC.y, pose.shoulderR.x, shoulderC.y);
   }
   add("torso", "skin", 0.62, 30, "cylinder", trunk);
 
   // ---- neck + trapezius ----
   const neck = maskOf(plan);
-  fillRectMask(neck, pose.neck.x - 1, pose.neck.y, pose.neck.x + 1, shoulderC.y);
+  const neckHalfW = 1 + Math.floor(muscle * 1.25);
+  fillRectMask(neck, pose.neck.x - neckHalfW, pose.neck.y, pose.neck.x + neckHalfW, shoulderC.y);
   if (!side) {
-    // Traps slope from the neck out to the shoulder line one row above it.
-    fillRectMask(neck, pose.neck.x - 3, shoulderC.y - 1, pose.neck.x + 3, shoulderC.y - 1);
+    // One broad row below the neck creates the readable trap slope; the
+    // clavicle row below it completes the neck → torso → deltoid chain.
+    const trapHalfW = 3 + Math.round(2 * muscle);
+    fillRectMask(neck, pose.neck.x - trapHalfW, shoulderC.y - 1, pose.neck.x + trapHalfW, shoulderC.y - 1);
+  } else {
+    // Profile traps carry more mass behind the neck and descend into the chest.
+    const trapBack = 2 + Math.round(muscle);
+    const trapFront = 2 + Math.round(2 * muscle);
+    fillRectMask(neck, pose.neck.x - trapBack, shoulderC.y - 1, pose.neck.x + trapFront, shoulderC.y - 1);
   }
   add("neck", "skin", 0.6, 36, "cylinder", neck);
 
@@ -315,13 +437,33 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
     const z = hand.z;
     const mask = maskOf(plan);
     // Deltoid sits ON the shoulder row, never above it (that reads as armour).
-    fillEllipseMask(mask, shoulder.x, shoulder.y + 1.3, 1.6, 1.3);
-    // The bicep starts a pixel under the joint so its end cap cannot rise
-    // above the shoulder line and square it off.
-    fillTaperedCapsuleMask(mask, lerp(shoulder, elbow, 0.2), elbow, 1.45, 1.15);
-    fillTaperedCapsuleMask(mask, elbow, lerp(elbow, hand, 0.45), 1.15, 1.3); // forearm bulge
-    fillTaperedCapsuleMask(mask, lerp(elbow, hand, 0.45), hand, 1.3, 0.9);
+    // Its slightly wider, lower cap overlaps both chest and upper arm so there
+    // is no detached-looking shoulder seam.
+    const deltoidRadiusX = 1.25 + 0.75 * muscle;
+    const deltoidRadiusY = 1.15 + 0.5 * muscle;
+    const upperArmRadius = 1.15 + 0.5 * muscle;
+    const bicepRadius = 1.25 + 0.7 * muscle;
+    const elbowRadius = 0.9 + 0.25 * muscle;
+    const forearmRadius = 1.1 + 0.5 * muscle;
+    const wristRadius = 0.75 + 0.18 * muscle;
+    fillEllipseMask(mask, shoulder.x, shoulder.y + 1.4, deltoidRadiusX, deltoidRadiusY);
+    // Deltoid → bicep → elbow → forearm: changing radii make the silhouette
+    // carry muscle landmarks even when definition shading is set to zero.
+    fillTaperedCapsuleMask(mask, lerp(shoulder, elbow, 0.12), lerp(shoulder, elbow, 0.58), upperArmRadius, bicepRadius);
+    fillTaperedCapsuleMask(mask, lerp(shoulder, elbow, 0.58), elbow, bicepRadius, elbowRadius);
+    fillTaperedCapsuleMask(mask, elbow, lerp(elbow, hand, 0.48), elbowRadius, forearmRadius);
+    fillTaperedCapsuleMask(mask, lerp(elbow, hand, 0.48), hand, forearmRadius, wristRadius);
     add(`arm-${sideId}`, "skin", z < 0 ? farTone : nearTone, z < 0 ? 16 : 46, "cylinder", mask);
+    const armShade = maskOf(plan);
+    // A short inner-elbow crease and a single bicep turn are enough at 32px;
+    // longer bands make the arm look striped instead of defined.
+    const inward = side ? -1 : sideId === "L" ? 1 : -1;
+    armShade.set(elbow.x + inward, elbow.y, 1);
+    const bicep = lerp(shoulder, elbow, 0.58);
+    armShade.set(Math.round(bicep.x - inward), Math.round(bicep.y), 1);
+    const armLayer = layers.find((layer) => layer.name === `arm-${sideId}`)!;
+    armLayer.shade = armShade;
+    armLayer.shadeStrength = definition;
     const fist = maskOf(plan);
     fillRectMask(fist, hand.x - 1, hand.y, hand.x + 1, hand.y + 2);
     add(`hand-${sideId}`, "skin", z < 0 ? 0.4 : 0.56, z < 0 ? 17 : 47, "flat", fist);
@@ -332,7 +474,9 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
   // Widest at the eye line, jaw narrowing to a square chin; profile carries the
   // face forward on the lower rows.
-  const rows = side ? [5, 7, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 8, 7, 5];
+  const baseRows = side ? [5, 7, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 8, 7, 5];
+  const rows = Array.from({ length: plan.headH }, (_, row) =>
+    baseRows[Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1))]);
   rows.forEach((width, row) => {
     const hx = pose.head.x + (side && row >= 3 ? 1 : 0);
     fillRectMask(head, hx - Math.floor((width - 1) / 2), top + row, hx - Math.floor((width - 1) / 2) + width - 1, top + row);
@@ -363,7 +507,7 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
 
   if (facing !== "back") {
     const eyes = maskOf(plan);
-    const y = top + 4;
+    const y = top + Math.round(plan.headH * 0.5);
     if (facing === "front") { eyes.set(pose.head.x - 2, y, 1); eyes.set(pose.head.x + 2, y, 1); }
     else eyes.set(pose.head.x + 3, y, 1);
     add("eyes", "ink", 0, 66, "flat", eyes);
@@ -372,19 +516,31 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   // ---- placed definition: a few dark pixels on the part itself, never gradients ----
   const trunkShade = maskOf(plan);
   if (facing === "front") {
-    const pecY = shoulderC.y + 4;
-    fillRectMask(trunkShade, cx - 4, pecY, cx - 2, pecY);
-    fillRectMask(trunkShade, cx + 2, pecY, cx + 4, pecY);
+    const pecY = femaleBody ? shoulderC.y + bustRow : shoulderC.y + 4;
+    if (femaleBody) {
+      // Two stepped undersides suggest a curve without turning definition into
+      // a heavy horizontal stripe across the chest.
+      trunkShade.set(cx - 3, pecY, 1);
+      trunkShade.set(cx - 2, pecY + 1, 1);
+      trunkShade.set(cx + 3, pecY, 1);
+      trunkShade.set(cx + 2, pecY + 1, 1);
+    } else {
+      fillRectMask(trunkShade, cx - 4, pecY, cx - 2, pecY);
+      fillRectMask(trunkShade, cx + 2, pecY, cx + 4, pecY);
+    }
     trunkShade.set(cx, hipC.y - 3, 1);                      // navel
   } else if (facing === "back") {
     fillRectMask(trunkShade, cx, shoulderC.y + 3, cx, hipC.y - 3);   // spine
   }
   layers.find((l) => l.name === "torso")!.shade = trunkShade;
+  layers.find((l) => l.name === "torso")!.shadeStrength = definition;
   for (const sideId of ["L", "R"] as const) {
     const knee = pose[`knee${sideId}`];
     const kneeShade = maskOf(plan);
     kneeShade.set(knee.x + (side ? 1 : sideId === "L" ? -1 : 1), knee.y, 1);
-    layers.find((l) => l.name === `leg-${sideId}`)!.shade = kneeShade;
+    const legLayer = layers.find((l) => l.name === `leg-${sideId}`)!;
+    legLayer.shade = kneeShade;
+    legLayer.shadeStrength = definition;
   }
 
   return layers.sort((a, b) => a.depth - b.depth);

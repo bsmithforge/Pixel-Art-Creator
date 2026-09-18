@@ -5,10 +5,12 @@ export function ParamPanel({
   schema,
   values,
   onChange,
+  compact = false,
 }: {
   schema: ParamSpec[];
   values: GenParams;
   onChange: (key: string, value: ParamValue) => void;
+  compact?: boolean;
 }) {
   const grouped = schema.some(spec => spec.group);
   const groups = schema.reduce<Array<{ name?: string; specs: ParamSpec[] }>>((out, spec) => {
@@ -20,13 +22,13 @@ export function ParamPanel({
   }, []);
 
   return (
-    <div className="param-panel">
+    <div className={`param-panel ${compact ? "compact" : ""}`}>
       {groups.map((group, index) => (
         <section className={grouped ? "param-group" : undefined} key={group.name ?? index}>
           {grouped && group.name && <h3>{group.name}</h3>}
           <div className="param-group-controls">
             {group.specs.map((spec) => (
-              <Control key={spec.key} spec={spec} value={values[spec.key] ?? spec.default} onChange={onChange} />
+              <Control key={spec.key} spec={spec} value={values[spec.key] ?? spec.default} onChange={onChange} compact={compact} />
             ))}
           </div>
         </section>
@@ -39,10 +41,12 @@ function Control({
   spec,
   value,
   onChange,
+  compact,
 }: {
   spec: ParamSpec;
   value: ParamValue;
   onChange: (key: string, value: ParamValue) => void;
+  compact: boolean;
 }) {
   if (spec.type === "color") {
     const color = /^#[0-9a-f]{6}$/i.test(String(value)) ? String(value) : String(spec.default);
@@ -58,11 +62,39 @@ function Control({
   }
 
   if (spec.type === "toggle") {
+    const checked = Boolean(value);
+    if (spec.toggleLabels) {
+      const options = [
+        { label: spec.toggleLabels.off, icon: spec.toggleIcons?.off, selected: !checked, value: false },
+        { label: spec.toggleLabels.on, icon: spec.toggleIcons?.on, selected: checked, value: true },
+      ];
+      return (
+        <fieldset className="param-row binary-field">
+          <legend>{spec.label}</legend>
+          <div className="segmented-control" role="radiogroup" aria-label={spec.label}>
+            {options.map(option => (
+              <button
+                key={option.label}
+                type="button"
+                className={option.selected ? "active" : undefined}
+                role="radio"
+                aria-checked={option.selected}
+                onClick={() => onChange(spec.key, option.value)}
+              >
+                {option.icon && <ToggleIcon name={option.icon} />}
+                <span>{option.label}</span>
+              </button>
+            ))}
+          </div>
+          {!compact && spec.help && <p className="param-help">{spec.help}</p>}
+        </fieldset>
+      );
+    }
     return (
       <label className="param-row param-toggle">
         <input
           type="checkbox"
-          checked={Boolean(value)}
+          checked={checked}
           onChange={(e) => onChange(spec.key, e.target.checked)}
         />
         <span>{spec.label}</span>
@@ -94,8 +126,8 @@ function Control({
               </button>
             ))}
           </div>
-          <div className="swatch-selection"><span>Selected</span>{options.find(option => option.value === String(value))?.label}</div>
-          {spec.help && <p className="param-help">{spec.help}</p>}
+          {!compact && <div className="swatch-selection"><span>Selected</span>{options.find(option => option.value === String(value))?.label}</div>}
+          {!compact && spec.help && <p className="param-help">{spec.help}</p>}
         </fieldset>
       );
     }
@@ -109,7 +141,7 @@ function Control({
             </option>
           ))}
         </select>
-        {spec.help && <p className="param-help">{spec.help}</p>}
+        {!compact && spec.help && <p className="param-help">{spec.help}</p>}
       </div>
     );
   }
@@ -117,7 +149,7 @@ function Control({
   const step = spec.step ?? (spec.type === "int" ? 1 : 0.01);
   const num = Number(value);
   return (
-    <div className="param-row">
+    <div className="param-row range-row">
       <div className="param-label-row">
         <label>{spec.label}</label>
         <span className="param-value">{spec.type === "float" ? num.toFixed(2) : num}</span>
@@ -134,5 +166,23 @@ function Control({
         }}
       />
     </div>
+  );
+}
+
+function ToggleIcon({ name }: { name: "mars" | "venus" }) {
+  return (
+    <svg className="frame-symbol" viewBox="0 0 36 36" aria-hidden="true">
+      {name === "mars" ? (
+        <>
+          <circle cx="14" cy="22" r="7" />
+          <path d="M19 17 29 7M22 7h7v7" />
+        </>
+      ) : (
+        <>
+          <circle cx="18" cy="12" r="7" />
+          <path d="M18 19v12M12 26h12" />
+        </>
+      )}
+    </svg>
   );
 }

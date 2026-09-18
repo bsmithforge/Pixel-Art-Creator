@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BODY_JOINTS, BODY_PLAN, bodyLayers, validateBodyPlan } from "./body";
+import {
+  BODY_JOINTS, BODY_PLAN, MAX_FIGURE_HEIGHT, MIN_FIGURE_HEIGHT,
+  bodyLayers, bodyPlanForHeight, validateBodyPlan,
+} from "./body";
 import { FACINGS } from "./facing";
 import { guidesFor, neutralRig, rigAnimation, RIG_ANIMATION_IDS, solveTwoBone } from "./rig";
 import { bodyMask, distance, expectOneIsland, kneeAheadOfLine, maskKey, rowHasPixel, xorCount } from "./testUtil";
@@ -36,6 +39,35 @@ describe("mannequin rig", () => {
       expect(pose.handL.y).toBe(30);
     }
   });
+  it("derives valid integer rigs throughout the height range", () => {
+    expect(bodyPlanForHeight(BODY_PLAN.figureH)).toEqual(BODY_PLAN);
+    expect(bodyPlanForHeight(-100).figureH).toBe(MIN_FIGURE_HEIGHT);
+    expect(bodyPlanForHeight(100).figureH).toBe(MAX_FIGURE_HEIGHT);
+    for (let height = MIN_FIGURE_HEIGHT; height <= MAX_FIGURE_HEIGHT; height++) {
+      const sized = bodyPlanForHeight(height);
+      expect(validateBodyPlan(sized), String(height)).toEqual([]);
+      expect(sized.top).toBe(sized.soleY - height + 1);
+      expect(sized.upperArmH + sized.forearmH).toBe(sized.trunkH);
+    }
+  });
+  it("keeps both height extremes reachable, connected, and inside the cell", () => {
+    for (const height of [MIN_FIGURE_HEIGHT, MAX_FIGURE_HEIGHT]) {
+      const sized = bodyPlanForHeight(height);
+      for (const facing of FACINGS) for (const id of RIG_ANIMATION_IDS) {
+        for (const frame of rigAnimation(sized, facing, id).frames) {
+          const tag = `${height}/${facing}/${id}/${frame.key}`;
+          expect(Math.max(...frame.pose.reachErrors), tag).toBeLessThanOrEqual(0.5);
+          for (const joint of BODY_JOINTS) {
+            expect(frame.pose[joint].x, `${tag}/${joint}/x`).toBeGreaterThanOrEqual(0);
+            expect(frame.pose[joint].x, `${tag}/${joint}/x`).toBeLessThan(sized.cellW);
+            expect(frame.pose[joint].y, `${tag}/${joint}/y`).toBeGreaterThanOrEqual(0);
+            expect(frame.pose[joint].y, `${tag}/${joint}/y`).toBeLessThan(sized.cellH);
+          }
+          expectOneIsland(bodyMask(sized, facing, frame.pose), tag);
+        }
+      }
+    }
+  });
   for (const facing of FACINGS) for (const id of RIG_ANIMATION_IDS) {
     it(`${facing}/${id}: integral in-cell joints, reachable fixed limbs, connected body and ground contact`, () => {
       for (const frame of rigAnimation(plan, facing, id).frames) {
@@ -65,8 +97,14 @@ describe("mannequin rig", () => {
         const layers = bodyLayers(plan, facing, pose);
         expectOneIsland(bodyMask(plan, facing, pose), tag);
         for (const side of SIDES) {
-          if (lifted(pose.feet[side])) continue;
           const foot = layers.find(l => l.name === `foot-${side}`)!.mask;
+          const points = [...foot.data].flatMap((pixel, index) => pixel
+            ? [{ x: index % foot.width, y: Math.floor(index / foot.width) }]
+            : []);
+          const boundsArea = (Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)) + 1)
+            * (Math.max(...points.map(p => p.y)) - Math.min(...points.map(p => p.y)) + 1);
+          expect(points.length, `${tag}: rectangular foot ${side}`).toBeLessThan(boundsArea);
+          if (lifted(pose.feet[side])) continue;
           expect(rowHasPixel(foot, plan.soleY), `${tag}: planted foot ${side} off the sole row`).toBe(true);
           expect(frame.spec.root[1], `${tag}: planted frame above standing height`).toBeGreaterThanOrEqual(0);
         }
@@ -127,6 +165,122 @@ describe("mannequin rig", () => {
       }
     }
   });
+  it("idle arms attach at the shoulder and settle into a relaxed bend", () => {
+    for (const facing of ["front", "back"] as const) {
+      for (const frame of rigAnimation(plan, facing, "idle").frames) {
+        const layers = bodyLayers(plan, facing, frame.pose);
+        const torso = layers.find(layer => layer.name === "torso")!.mask;
+        for (const side of SIDES) {
+          const shoulder = frame.pose[`shoulder${side}`];
+          const elbow = frame.pose[`elbow${side}`];
+          const hand = frame.pose[`hand${side}`];
+          const outward = side === "L" ? -1 : 1;
+          expect((elbow.x - shoulder.x) * outward, `${facing}/${frame.key}/${side}: elbow`).toBeGreaterThan(0);
+          if (frame.key === "rest") {
+            expect((hand.x - shoulder.x) * outward, `${facing}/${frame.key}/${side}: hand`).toBeLessThan(0);
+          }
+          const arm = layers.find(layer => layer.name === `arm-${side}`)!.mask;
+          const overlapsTorso = arm.data.some((pixel, index) => Boolean(pixel && torso.data[index]));
+          expect(overlapsTorso, `${facing}/${frame.key}/${side}: detached shoulder`).toBe(true);
+        }
+      }
+    }
+  });
+  it("keeps a restrained elbow break in camera-facing walk arms", () => {
+    for (const facing of ["front", "back"] as const) {
+      for (const frame of rigAnimation(plan, facing, "walk").frames) for (const side of SIDES) {
+        const outward = side === "L" ? -1 : 1;
+        const bend = (frame.pose[`elbow${side}`].x - frame.pose[`shoulder${side}`].x) * outward;
+        expect(bend, `${facing}/${frame.key}/${side}`).toBe(1);
+      }
+    }
+  });
+  it("keeps neck, torso, and both shoulders structurally joined in every pose and build", () => {
+    const overlaps = (a: { data: ArrayLike<number> }, b: { data: ArrayLike<number> }): boolean =>
+      Array.from(a.data).some((pixel, index) => Boolean(pixel && b.data[index]));
+    for (const muscleSize of [0, 1]) for (const facing of FACINGS) for (const id of RIG_ANIMATION_IDS) {
+      for (const frame of rigAnimation(plan, facing, id).frames) {
+        const tag = `${muscleSize}/${facing}/${id}/${frame.key}`;
+        const layers = bodyLayers(plan, facing, frame.pose, muscleSize);
+        const torso = layers.find(layer => layer.name === "torso")!.mask;
+        const neck = layers.find(layer => layer.name === "neck")!.mask;
+        expect(overlaps(neck, torso), `${tag}: neck detached`).toBe(true);
+        for (const side of SIDES) {
+          const arm = layers.find(layer => layer.name === `arm-${side}`)!.mask;
+          expect(overlaps(arm, torso), `${tag}: shoulder ${side} detached`).toBe(true);
+        }
+      }
+    }
+  });
+  it("muscle size adds mass to the torso, neck, arms, and legs independently of the rig", () => {
+    const pose = neutralRig(plan, "front");
+    const lean = bodyLayers(plan, "front", pose, 0);
+    const muscular = bodyLayers(plan, "front", pose, 1);
+    const pixels = (layers: ReturnType<typeof bodyLayers>, name: string): number =>
+      [...layers.find(layer => layer.name === name)!.mask.data].filter(Boolean).length;
+    for (const name of ["torso", "neck", "arm-L", "arm-R", "leg-L", "leg-R"]) {
+      expect(pixels(muscular, name), name).toBeGreaterThan(pixels(lean, name));
+    }
+  });
+  it("female body shape enlarges chest and seat independently of muscle size", () => {
+    const rowSpan = (mask: { width: number; get(x: number, y: number): number }, y: number): [number, number] => {
+      const xs = Array.from({ length: mask.width }, (_, x) => x).filter(x => mask.get(x, y));
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    const compare = (facing: "front" | "side") => {
+      const pose = neutralRig(plan, facing);
+      const male = bodyLayers(plan, facing, pose, 0.6, 0.6, false).find(layer => layer.name === "torso")!.mask;
+      const female = bodyLayers(plan, facing, pose, 0.6, 0.6, true).find(layer => layer.name === "torso")!.mask;
+      return { pose, male, female };
+    };
+    const front = compare("front");
+    const trunkRows = front.pose.hipL.y - front.pose.shoulderL.y + 1;
+    const chestY = front.pose.shoulderL.y + Math.round((trunkRows - 1) * 0.30);
+    const pelvisY = front.pose.hipL.y;
+    const width = ([left, right]: [number, number]) => right - left + 1;
+    expect(width(rowSpan(front.female, chestY))).toBeGreaterThan(width(rowSpan(front.male, chestY)));
+    expect(width(rowSpan(front.female, pelvisY))).toBeGreaterThan(width(rowSpan(front.male, pelvisY)));
+
+    const profile = compare("side");
+    const seatY = profile.pose.shoulderL.y + Math.round((trunkRows - 1) * 0.84);
+    expect(rowSpan(profile.female, chestY)[1]).toBeGreaterThan(rowSpan(profile.male, chestY)[1]);
+    expect(rowSpan(profile.female, seatY)[0]).toBeLessThan(rowSpan(profile.male, seatY)[0]);
+    expect(width(rowSpan(front.female, chestY)) - width(rowSpan(front.male, chestY))).toBe(1);
+
+    const profileChestRights = Array.from({ length: 5 }, (_, offset) =>
+      rowSpan(profile.female, profile.pose.shoulderL.y + 1 + offset)[1]);
+    expect(profileChestRights.filter(right => right === Math.max(...profileChestRights))).toHaveLength(2);
+  });
+  it("gives the shortest full-muscle female profile a low bust curve without a nipple spike", () => {
+    const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);
+    const pose = neutralRig(short, "side");
+    const torso = bodyLayers(short, "side", pose, 1, 0.6, true).find(layer => layer.name === "torso")!.mask;
+    const right = (y: number): number => {
+      const xs = Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
+      return Math.max(...xs);
+    };
+    const rows = pose.hipL.y - pose.shoulderL.y + 1;
+    const apexY = pose.shoulderL.y + Math.round((rows - 1) * 0.30);
+    const upperRib = right(apexY - 2);
+    expect([right(apexY - 1), right(apexY), right(apexY + 1), right(apexY + 2), right(apexY + 3)]).toEqual([
+      upperRib + 1, upperRib + 2, upperRib + 2, upperRib + 1, upperRib,
+    ]);
+  });
+  it("smooths the shortest full-muscle female seat without a single-pixel apex", () => {
+    const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);
+    const pose = neutralRig(short, "side");
+    const torso = bodyLayers(short, "side", pose, 1, 0.6, true).find(layer => layer.name === "torso")!.mask;
+    const left = (y: number): number => {
+      const xs = Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
+      return Math.min(...xs);
+    };
+    const rows = pose.hipL.y - pose.shoulderL.y + 1;
+    const apexY = pose.shoulderL.y + Math.round((rows - 1) * 0.84);
+    const seatShoulder = left(apexY - 1);
+    expect([left(apexY - 1), left(apexY), left(apexY + 1), left(apexY + 2)]).toEqual([
+      seatShoulder, seatShoulder - 1, seatShoulder - 1, seatShoulder,
+    ]);
+  });
   it("arms oppose the legs on contact (and run flight) frames", () => {
     for (const facing of FACINGS) for (const id of CYCLES) {
       const frames = rigAnimation(plan, facing, id).frames;
@@ -144,7 +298,7 @@ describe("mannequin rig", () => {
       }
     }
   });
-  it("front/back contact: stance foot ≥ 2 rows below the swing foot, lifted feet ≥ 3 rows above neutral", () => {
+  it("front/back contact separates the feet without turning the walk into a high step", () => {
     for (const facing of ["front", "back"] as const) for (const id of CYCLES) {
       const frames = rigAnimation(plan, facing, id).frames;
       for (const i of CONTACT_FRAMES[id]) {
@@ -152,7 +306,8 @@ describe("mannequin rig", () => {
         const stance = i < 4 ? "L" : "R", swing = i < 4 ? "R" : "L";
         expect(pose[`foot${stance}`].y - pose[`foot${swing}`].y, `${tag}: stance vs swing ankle`).toBeGreaterThanOrEqual(2);
         for (const side of SIDES) if (lifted(pose.feet[side])) {
-          expect(pose[`foot${side}`].y, `${tag}: lifted ankle ${side} too low`).toBeLessThanOrEqual(40);
+          const lowestLift = id === "walk" ? 41 : 40;
+          expect(pose[`foot${side}`].y, `${tag}: lifted ankle ${side} too low`).toBeLessThanOrEqual(lowestLift);
         }
       }
     }
@@ -240,7 +395,7 @@ describe("mannequin rig", () => {
     for (const facing of FACINGS) {
       const walk = rigAnimation(plan, facing, "walk").frames;
       expect(walk[2].pose.footL.y).toBe(43);
-      expect(walk[2].pose.footR.y).toBeLessThanOrEqual(39);
+      expect(walk[2].pose.footR.y).toBeLessThanOrEqual(40);
       const jump = rigAnimation(plan, facing, "jump").frames;
       expect(jump[1].pose.handL.y).toBeLessThan(jump[1].pose.head.y);
       expect(jump[2].pose.footL.y).toBeLessThan(jump[3].pose.footL.y);

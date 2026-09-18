@@ -36,7 +36,9 @@ describe("mannequin generator", () => {
     });
   }
   it("offers only the reduced scope and hides locomotion frame counts for idle/jump", () => {
-    expect(Object.keys(defaultParams(characterSprite))).toEqual(["skinTone", "hairColor", "facing", "animation", "frames"]);
+    expect(Object.keys(defaultParams(characterSprite))).toEqual([
+      "skinTone", "hairColor", "femaleBody", "height", "muscleSize", "muscleDefinition", "facing", "animation", "frames",
+    ]);
     for (const animation of ["idle", "jump"]) expect(resolveSchema(characterSprite, { animation }).some(p => p.key === "frames")).toBe(false);
   });
   it("ignores removed recipe parameters and falls back safely", () => {
@@ -83,5 +85,53 @@ describe("mannequin generator", () => {
     expect(custom.palette!.table).not.toEqual(base.palette!.table);
     expect(customColorRamp("#3690cc", "#000000")).toHaveLength(4);
     expect(customColorRamp("invalid", "#123456").every(color => /^#[0-9a-f]{6}$/i.test(color))).toBe(true);
+  });
+  it("separates muscle size from muscle definition", () => {
+    const schema = resolveSchema(characterSprite, {});
+    const sizeSpec = schema.find(param => param.key === "muscleSize")!;
+    const definitionSpec = schema.find(param => param.key === "muscleDefinition")!;
+    expect(sizeSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, default: 0.6 });
+    expect(definitionSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, default: 0.6 });
+
+    const soft = characterSprite.generate("s", { animation: "idle", muscleDefinition: 0 }, style);
+    const defined = characterSprite.generate("s", { animation: "idle", muscleDefinition: 1 }, style);
+    expect(defined.composed.data).not.toEqual(soft.composed.data);
+    for (let i = 0; i < soft.layers!.length; i++) {
+      const softFilled = [...soft.layers![i].buffer.data].map(Boolean);
+      const definedFilled = [...defined.layers![i].buffer.data].map(Boolean);
+      expect(definedFilled).toEqual(softFilled);
+    }
+
+    const lean = characterSprite.generate("s", { animation: "idle", muscleSize: 0 }, style);
+    const muscular = characterSprite.generate("s", { animation: "idle", muscleSize: 1 }, style);
+    const filled = (data: ArrayLike<number>) => Array.from(data).filter(Boolean).length;
+    expect(filled(muscular.composed.data)).toBeGreaterThan(filled(lean.composed.data));
+    expect(muscular.composed.data).not.toEqual(lean.composed.data);
+  });
+  it("offers grounded integer height without changing the export cell", () => {
+    const spec = resolveSchema(characterSprite, {}).find(param => param.key === "height")!;
+    expect(spec).toMatchObject({ type: "int", min: 34, max: 44, step: 1, default: 40 });
+    const short = characterSprite.generate("s", { animation: "idle", height: 34 }, style);
+    const tall = characterSprite.generate("s", { animation: "idle", height: 44 }, style);
+    expect([short.width, short.height]).toEqual([32, 48]);
+    expect([tall.width, tall.height]).toEqual([32, 48]);
+    const yBounds = (data: ArrayLike<number>) => {
+      const ys = Array.from(data, (pixel, index) => pixel ? Math.floor(index / 32) : -1).filter(y => y >= 0);
+      return [Math.min(...ys), Math.max(...ys)];
+    };
+    const shortBounds = yBounds(short.composed.data);
+    const tallBounds = yBounds(tall.composed.data);
+    expect(tallBounds[0]).toBeLessThan(shortBounds[0]);
+    expect(shortBounds[1]).toBe(tallBounds[1]);
+  });
+  it("offers explicit male/female body-shape states", () => {
+    const spec = resolveSchema(characterSprite, {}).find(param => param.key === "femaleBody")!;
+    expect(spec).toMatchObject({
+      type: "toggle", default: false, toggleLabels: { off: "Male", on: "Female" },
+      toggleIcons: { off: "mars", on: "venus" },
+    });
+    const male = characterSprite.generate("s", { animation: "idle", femaleBody: false }, style);
+    const female = characterSprite.generate("s", { animation: "idle", femaleBody: true }, style);
+    expect(female.composed.data).not.toEqual(male.composed.data);
   });
 });

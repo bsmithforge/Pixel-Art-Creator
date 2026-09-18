@@ -7,8 +7,7 @@ import type { LimbKey, PoseSpec } from "../rig";
  * frame behind the body (down late, up late) and the arms are still open on
  * the way up, so the loop never repeats a frame.
  *
- * Frame 0 is the rig's neutral pose (`neutralRig`): straight arm [0, 14],
- * straight leg [0, 0].
+ * Frame 0 is the rig's neutral pose (`neutralRig`): relaxed arm, straight leg.
  */
 export function idlePoses(facing: Facing): PoseSpec[] {
   const side = facing === "side";
@@ -22,9 +21,15 @@ export function idlePoses(facing: Facing): PoseSpec[] {
     const leg: LimbKey = side
       ? { end: [0, 0], foot: "flat", reach: low ? 0.95 : 1 }
       : { end: [0, 0], foot: "plant", reach: "fit" };
-    // Arms open one pixel (out in front/back, back in profile) and hang from
-    // the lowered shoulders, so the hands drop with the body: mass preserved.
-    const arm: LimbKey = { end: [open ? (side ? -1 : 1) : 0, 14], reach: "fit" };
+    // A relaxed arm is never a ruler-straight shoulder-to-fist column. In the
+    // front/back views the elbow sits one pixel out while the hand tucks one
+    // pixel toward the hip; the breathing frames release that tuck. In
+    // profile the same explicit elbow gives the hanging arm a soft bend.
+    // Keeping the 14px drop preserves the established wrist/crotch landmark.
+    const arm: LimbKey = {
+      end: [side ? (open ? -1 : 0) : (open ? 0 : -1), 14],
+      joint: [1, 7],
+    };
     return {
       id,
       label: ["Rest · standing height", "Sink · knees soften · arms open", "Low hold · head settles late", "Rise · head still low · arms closing"][i],

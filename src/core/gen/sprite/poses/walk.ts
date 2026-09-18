@@ -37,36 +37,37 @@ export function walkCycle(facing: Facing): CycleSpec {
       { end: [0, 0], foot: "plant", z: "near", reach: "fit" },
       // swing (far): toe-off 3px up → heel folded → 4px up at the pass → 2px up reaching,
       // foreshortened so the knee kicks out ~2px on screen (back view shows the sole)
-      { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.92 },
-      { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.72 },
-      { end: [0, -4], foot: lifted, z: "far", bend: "out", reach: 0.75 },
-      { end: [1, -2], foot: lifted, z: "far", bend: "out", reach: 0.82 },
+      { end: [0, -2], foot: lifted, z: "far", bend: "out", reach: "fit" },
+      { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.86 },
+      { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.88 },
+      { end: [1, -2], foot: lifted, z: "far", bend: "out", reach: 0.9 },
     ];
   const arm: LimbKey[] = side
     ? [
       // back swing (opposite the forward left leg): nearly straight, hand behind the hip …
-      { end: [-5, 13], bend: "back" },
       { end: [-4, 13], bend: "back" },
-      { end: [-1, 14], bend: "back" },
-      { end: [4, 12], bend: "back" },
-      // … forward swing: elbow bent and ahead of the shoulder, hand in front of the belly
-      { end: [7, 11], bend: "back" },
-      { end: [5, 12], bend: "back" },
-      { end: [1, 14], bend: "back" },
       { end: [-3, 13], bend: "back" },
+      { end: [-1, 14], bend: "back" },
+      { end: [3, 12], bend: "back" },
+      // … forward swing: elbow bent and ahead of the shoulder, hand in front of the belly
+      { end: [5, 11], bend: "back" },
+      { end: [4, 12], bend: "back" },
+      { end: [1, 14], bend: "back" },
+      { end: [-2, 13], bend: "back" },
     ]
     : [
-      // back swing: straight arm, hand beside/behind the hip; behind the trunk from the front
-      { end: [1, 14], reach: "fit", z: back ? "near" : "far" },
-      { end: [1, 14], reach: "fit", z: back ? "near" : "far" },
-      { end: [0, 14], reach: "fit", z: back ? "near" : "far" },
-      { end: [0, 13], reach: "fit", z: back ? "near" : "far" },
-      // forward swing: foreshortened, elbow ~2px out, hand raised 3px across the hip and
-      // drawn over the trunk (front) or behind it (back); straightens again through the pass
-      { end: [-3, 10], bend: "out", reach: 0.9, z: back ? "far" : "near" },
-      { end: [-3, 11], bend: "out", reach: 0.9, z: back ? "far" : "near" },
-      { end: [-1, 12], bend: "out", reach: 0.9, z: back ? "far" : "near" },
-      { end: [0, 13], reach: "fit", z: back ? "far" : "near" },
+      // Camera-facing arm swing is mostly depth, so the hand stays beside the
+      // torso while an explicit 1px-out elbow prevents a ruler-straight limb.
+      { end: [0, 14], joint: [1, 7], reach: "fit", z: back ? "near" : "far" },
+      { end: [0, 14], joint: [1, 7], reach: "fit", z: back ? "near" : "far" },
+      { end: [0, 14], joint: [1, 7], reach: "fit", z: back ? "near" : "far" },
+      { end: [0, 13], joint: [1, 7], reach: "fit", z: back ? "near" : "far" },
+      // The nearer arm lifts without crossing the belly; shorter joint rows
+      // preserve the same restrained bend through the forward half-cycle.
+      { end: [0, 11], joint: [1, 6], reach: "fit", z: back ? "far" : "near" },
+      { end: [0, 12], joint: [1, 6], reach: "fit", z: back ? "far" : "near" },
+      { end: [0, 12], joint: [1, 6], reach: "fit", z: back ? "far" : "near" },
+      { end: [0, 13], joint: [1, 7], reach: "fit", z: back ? "far" : "near" },
     ];
   return {
     ids: ["contact-L", "down-L", "pass-L", "up-L", "contact-R", "down-R", "pass-R", "up-R"],

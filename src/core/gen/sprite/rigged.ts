@@ -26,6 +26,9 @@ export function renderRiggedFrame(
   facing: Facing,
   frame: RigFrame,
   style: StyleProfile,
+  muscleSize = 0.6,
+  muscleDefinition = 0.6,
+  femaleBody = false,
 ): RiggedRenderResult {
   const palette = new Palette(style.ramps.map(ramp =>
     ramp.colors.length <= 1 ? ramp : { name: ramp.name, colors: resampleRamp(ramp.colors, RENDER_SPEC.shades) },
@@ -33,7 +36,7 @@ export function renderRiggedFrame(
   const rampNames = style.ramps.map((r) => r.name);
   const rampIndex = new Map(rampNames.map((name, index) => [name, index + 1]));
   const light = spriteLight(style);
-  const layers = bodyLayers(plan, facing, frame.pose);
+  const layers = bodyLayers(plan, facing, frame.pose, muscleSize, muscleDefinition, femaleBody);
   const composed = new MaterialBuffer(plan.cellW, plan.cellH);
 
   layers.filter(layer => layer.name !== "eyes").forEach((layer, index) => {
@@ -69,7 +72,10 @@ function rasterLayer(
   for (let y = 0; y < layer.mask.height; y++) {
     for (let x = 0; x < layer.mask.width; x++) {
       if (layer.mask.get(x, y) === 0) continue;
-      const tone = layer.shade?.get(x, y) ? Math.max(0, layer.tone - step) : layer.tone;
+      const shadeStrength = Math.max(0, Math.min(1, layer.shadeStrength ?? 1));
+      // Indexed ramps necessarily quantise a continuous slider. A 1.5-step
+      // maximum gives it three useful visual bands: soft, defined, and cut.
+      const tone = layer.shade?.get(x, y) ? Math.max(0, layer.tone - step * shadeStrength * 1.5) : layer.tone;
       out.set(x, y, ramp, tone, layer.depth, partId, form);
     }
   }

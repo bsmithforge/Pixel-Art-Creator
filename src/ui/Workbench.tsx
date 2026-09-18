@@ -3,6 +3,7 @@ import { byCategory, getGenerator } from "../core/gen/registry";
 import { defaultParams, resolveSchema, type Category, type GenParams } from "../core/gen/types";
 import { paletteOf, type StyleProfile } from "../core/style/profile";
 import { HAIR_COLORS, SKIN_TONES } from "../core/gen/sprite/appearance";
+import { MAX_FIGURE_HEIGHT, MIN_FIGURE_HEIGHT } from "../core/gen/sprite/body";
 import { FACINGS, type Facing } from "../core/gen/sprite/facing";
 import { RIG_ANIMATION_IDS } from "../core/gen/sprite/rig";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
@@ -169,10 +170,14 @@ export function Workbench({
   const randomizeCharacter = () => {
     const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)].id;
     const hairColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)].id;
+    const height = MIN_FIGURE_HEIGHT + Math.floor(Math.random() * (MAX_FIGURE_HEIGHT - MIN_FIGURE_HEIGHT + 1));
+    const muscleSize = Math.round(Math.random() * 20) / 20;
+    const muscleDefinition = Math.round(Math.random() * 20) / 20;
+    const femaleBody = Math.random() < 0.5;
     onState({
       ...state,
       seed: randomSeed(),
-      params: { ...state.params, skinTone, hairColor },
+      params: { ...state.params, skinTone, hairColor, height, muscleSize, muscleDefinition, femaleBody },
     });
   };
 
@@ -210,6 +215,7 @@ export function Workbench({
         <ParamPanel
           schema={resolveSchema(gen, values).filter(spec => !(category === "sprite" && spec.group === "Animation"))}
           values={values}
+          compact={category === "sprite"}
           onChange={(key, value) => onState({ ...state, params: { ...state.params, [key]: value } })}
         />
       </aside>
@@ -217,7 +223,7 @@ export function Workbench({
       <section className="stage">
         <div className={`toolbar card ${category === "sprite" ? "character-toolbar" : ""}`}>
           {category === "sprite" ? (
-            <button className="btn" onClick={randomizeCharacter} title="Choose a random skin tone and hair colour">
+            <button className="btn" onClick={randomizeCharacter} title="Randomize colours, body frame, height, and muscle settings">
               <span aria-hidden="true">✦</span> Randomize look
             </button>
           ) : (

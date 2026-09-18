@@ -2,7 +2,9 @@
 // change without running the app.
 //
 //   npx vite-node scripts/sprite-sheet.ts [--animation walk,run] [--facing front,side]
-//       [--scale 6] [--bones] [--dump] [--frames 8|6|4] [--out sheet.png]
+//       [--scale 6] [--bones] [--dump] [--frames 8|6|4]
+//       [--height 34..44] [--muscle-size 0..1] [--muscle-definition 0..1]
+//       [--female] [--out sheet.png]
 //
 // One row per animation × facing (two rows with --bones: the shaded raster, then a dimmed
 // copy with joints and bones drawn over it). --dump prints every joint per frame so a
@@ -14,7 +16,7 @@ import { tmpdir } from "node:os";
 import { zlibSync } from "fflate";
 import { characterSprite } from "../src/core/gen/sprite";
 import { FACINGS, type Facing } from "../src/core/gen/sprite/facing";
-import { BODY_PLAN } from "../src/core/gen/sprite/body";
+import { BODY_PLAN, bodyPlanForHeight } from "../src/core/gen/sprite/body";
 import { rigAnimation, RIG_ANIMATION_IDS, type RigAnimationId } from "../src/core/gen/sprite/rig";
 import { STYLE_PRESETS } from "../src/core/style/profile";
 import { toRGBA } from "../src/core/pixelbuffer";
@@ -39,7 +41,12 @@ const facings = list("facing", FACINGS);
 const scale = Number(opt("scale") ?? 4);
 const bones = flag("bones");
 const frames = opt("frames");
+const figureHeight = opt("height");
+const muscleSize = opt("muscle-size");
+const muscleDefinition = opt("muscle-definition");
+const femaleBody = flag("female");
 const style = STYLE_PRESETS[0];
+const renderPlan = bodyPlanForHeight(Number(figureHeight ?? BODY_PLAN.figureH));
 
 interface Row {
   animation: RigAnimationId;
@@ -52,8 +59,12 @@ interface Row {
 const rows: Row[] = [];
 for (const animation of animations) {
   for (const facing of facings) {
-    const params: Record<string, string> = { animation, facing };
+    const params: Record<string, string | boolean> = { animation, facing };
     if (frames) params.frames = frames;
+    if (figureHeight) params.height = figureHeight;
+    if (muscleSize) params.muscleSize = muscleSize;
+    if (muscleDefinition) params.muscleDefinition = muscleDefinition;
+    if (femaleBody) params.femaleBody = true;
     const result = characterSprite.generate("contact-sheet", params, style);
     rows.push({
       animation,
@@ -68,7 +79,7 @@ for (const animation of animations) {
 if (flag("dump")) {
   for (const animation of animations) {
     for (const facing of facings) {
-      const anim = rigAnimation(BODY_PLAN, facing, animation, frames === "6" || frames === "4" ? Number(frames) as 6 | 4 : 8);
+      const anim = rigAnimation(renderPlan, facing, animation, frames === "6" || frames === "4" ? Number(frames) as 6 | 4 : 8);
       console.log(`\n== ${animation} / ${facing} ==`);
       const fmt = (p: { x: number; y: number }): string => `${p.x},${p.y}`;
       const table = anim.frames.map((f) => {
@@ -76,7 +87,7 @@ if (flag("dump")) {
         return {
           key: f.key,
           ms: f.ms,
-          root: `${p.pelvis.x - BODY_PLAN.centerX},${p.pelvis.y}`,
+          root: `${p.pelvis.x - renderPlan.centerX},${p.pelvis.y}`,
           head: p.head.y,
           hipL: fmt(p.hipL), kneeL: fmt(p.kneeL), ankleL: fmt(p.footL), toeL: fmt(p.toeL), footL: p.feet.L,
           hipR: fmt(p.hipR), kneeR: fmt(p.kneeR), ankleR: fmt(p.footR), toeR: fmt(p.toeR), footR: p.feet.R,
@@ -91,8 +102,8 @@ if (flag("dump")) {
 }
 
 // ---- raster the sheet ----
-const cellW = (BODY_PLAN.cellW + 4) * scale;
-const cellH = (BODY_PLAN.cellH + 4) * scale;
+const cellW = (renderPlan.cellW + 4) * scale;
+const cellH = (renderPlan.cellH + 4) * scale;
 const cols = Math.max(...rows.map((r) => r.cells.length));
 const rowsOut = rows.length * (bones ? 2 : 1);
 const width = cellW * cols;
@@ -148,7 +159,7 @@ rows.forEach((row, i) => {
     blitCell(r0 + 1, col, cell, 0.35);
     const g = row.guides[col];
     for (const [a, b] of g.lines) {
-      const ground = a[1] === b[1] && a[1] === BODY_PLAN.soleY;
+      const ground = a[1] === b[1] && a[1] === renderPlan.soleY;
       line(r0 + 1, col, a, b, ground ? [200, 60, 200] : [255, 220, 40]);
     }
     for (const p of g.points) dot(r0 + 1, col, p, [40, 230, 255]);

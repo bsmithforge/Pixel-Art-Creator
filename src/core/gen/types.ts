@@ -22,6 +22,10 @@ export interface ParamSpec {
   step?: number;
   /** `color` turns an enum into an accessible visual swatch picker. */
   options?: { value: string; label: string; color?: string; custom?: boolean }[];
+  /** Optional state names turn a boolean into a two-choice segmented control. */
+  toggleLabels?: { off: string; on: string };
+  /** Optional artwork for the two choices in a large segmented control. */
+  toggleIcons?: { off: "mars" | "venus"; on: "mars" | "venus" };
   default: ParamValue;
 }
 
