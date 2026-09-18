@@ -30,138 +30,92 @@ No tutorial pixels, coordinate tables, palettes or sprite assets are copied.
 | [AnimSchool: contact pose / run studies](https://blog.animschool.edu/tag/contact-pose/) | Plan reference: run flight, fall, contact, recovery vocabulary |
 | [Sprite AI animation guide](https://www.sprite-ai.art/guides/how-to-animate-pixel-art) | Secondary commercial reference from the plan; frame-count suggestions are not hard requirements |
 | [Sandro Maglione animation guide](https://www.sandromaglione.com/articles/pixel-art-character-animations-guide) | Secondary reference from the plan: idle, walking and jump-state examples; not a coordinate authority |
+| [Sandro Maglione: Pixel art eyes](https://www.sandromaglione.com/articles/pixel-art-eyes-techniques-and-styles) | Published: eye forms per resolution (1 px, 2-px stack, 2×2 with light top, 2-px line reads older); brow = one dark pixel on the eye; identity from hair and colour |
+| [Pixnote: character guide](https://pixnote.net/en/learn/character/) | Published: eye ladder 1×1 → 1×2 → 2×2 by sprite size; mouth 1–2 px at 16×16; expressions change eyes and mouth only |
+| [Derek Yu: Pixel art basics](https://www.derekyu.com/makegames/pixelart.html) | Published: Mario's eye is two stacked pixels; the nose only reads with a contrasting shape beside it |
+| [Slynyrd Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy) | Published: 6-head model, face divisions (eyes at half head height), neck ½–⅔ head wide |
 
-## Visual correction after the first v4 review
+## Body contract — Inference + Implemented
 
-Brody rejected the first implementation as dancing golems: broad block torsos,
-large faces and noodle limbs. Passing the original geometry tests did not make
-the art acceptable. These corrections supersede the initial five-head dimensions
-and the starting coordinates in the September 16 plan.
+The reference figure is five heads tall; every character is a set of ratios on
+it (`character.ts`), resolved to whole pixels by `bodyPlanFor` (`body.ts`).
 
-### Body contract — Inference + Implemented
-
-| Landmark or dimension | Pixels |
+| Landmark or dimension (reference, ratios = 1) | Pixels |
 |---|---:|
 | Cell / occupied neutral height | 32×48 / 40 |
 | Neutral top / sole row | 6 / 45 |
-| Head / neck / trunk | 7×7 / 1 / 12 |
-| Shoulder / hip raster width | 12 / 9 |
-| Arm / leg thickness | 3 / 4 |
-| Upper arm + forearm | 6 + 6 |
-| Thigh + shin + foot | 9 + 9 + 2 |
-| Shoulder / hip / knee / ankle y | 14 / 25 / 34 / 43 |
-| Wrist / palm bottom | 26 / 27 |
+| Head / neck / trunk / legs | 9×8 / 2 / 14 / 16 |
+| Shoulder span / hip span (joint x from centre) | ±8 / ±3 |
+| Upper arm + forearm | 7 + 7 (wrist level with the crotch) |
+| Thigh + shin + foot | 7 + 7 + 2 |
+| Shoulder / hip / knee / ankle y | 16 / 29 / 36 / 43 |
 
-This is about 5.7 heads tall. Shape sloping shoulders, rib cage, waist and pelvis
-rather than one trapezoid. Taper upper limbs into joints, give calves volume and
-narrow the ankles. Head masks have temples and a narrowing jaw; front/back row
-widths are `3,5,7,7,5,5,3`. Two front eye pixels or one side pixel are surface
-marks applied after shading: they must not cast dark contact halos around the face.
+Ratios a seed rolls and a recipe may pin: `height` 34–44 px; `headSize` 0.9–1.3
+(rows; width follows and stays odd); `legLength` 0.85–1.15 (legs' share of the
+height, trunk absorbs the rest); `armLength` 0.85–1.15; `shoulderWidth`
+0.85–1.15; `chestToGut` 0 (belly a pixel past the chest) → 0.5 (straight) → 1
+(waist 4 px under the chest); `muscleSize`, `muscleDefinition` 0–1; `femaleBody`.
 
-Keep narrow limbs to a base and a shadow. Form shading starts at five pixels
-wide. Selective outline darkens one shade below the existing material instead of
-forcing every edge to the ramp floor; this preserves visible skin on 3px arms.
+**Re-targeting rule.** Pose tables are authored against the reference limb of
+14 px. `solvePose` scales every extremity target and the pelvis bob by
+`(segment₁ + segment₂) / 14` for the limb it belongs to, so a build keeps the
+same stride and swing by construction. Tested across a 24-seed cast: every
+frame reachable (clamp ≤ 1 px on contact frames, ≤ 0.5 px on the reference)
+and one connected body.
 
-### Limb construction and the sideways-knee bug
+### Raster construction — Implemented
 
-The first solver preserved screen-space bone lengths by pushing knees and elbows
-out sideways whenever a foot or hand moved upward. That was mathematically
-consistent and visually wrong: a front-view knee bends largely toward/away from
-the camera. Changing arbitrary reach multipliers was not a sufficient fix.
+Trapezius row under the neck; deltoid caps sitting ON the shoulder row; trunk
+row widths chest → waist → pelvis (chest ends at 0.32 of trunk height, waist at
+0.65); arms hang from the ends of the shoulder line, one pixel clear of the
+waist; thighs touch at the crotch and separate below (hips ±3, thigh radius
+1.85 + 0.9·muscle); calf bulge at 0.4 of the shin; boots 5 wide × 3 tall with
+heel/toe rotation in profile; fists 3×3. The neck starts a row inside the jaw
+and widens into the traps (never a stalk). Placed definition (pec line, navel,
+knees, spine from behind) is an in-part `shade` mask — a separate part gets
+haloed by the contact pass into a ribcage. Cylinder form bands are fixed-width
+so they hug tapering rows instead of zigzagging.
 
-`solveSpatialLimb` now solves actual three-dimensional lengths for front/back
-views. `LimbKey.forward` supplies the endpoint's hidden forward distance; a pole
-vector chooses a predominantly sagittal bend plane. `bendProjection` controls its
-small sideways component (knees .12, ordinary arms .2). Knees bend forward and
-elbows backward in this space. Jump can explicitly open the arms for balance.
-Side view still uses planar two-bone IK. `BodyPose.bendDepth` preserves the spatial
-coordinates separately from `Point3.z`, which remains draw order.
+### Faces — Published (Maglione, Pixnote, Derek Yu) + Implemented
 
-- Feet are neutral-ankle-relative cell-space targets; body bob cannot move them.
-- Hands are shoulder-relative body-space targets.
-- Preserve actual thigh/shin lengths of 9 and upper/forearm lengths of 6, within
-  1 px after screen-coordinate rounding. Tests include hidden depth differences.
-- Reject target clamping above .5 px. Never demand that projected front-view
-  lengths equal side-view lengths; projection necessarily foreshortens them.
-- During front/back walk and run, knees and elbows stay within 1 px sideways of
-  the hip/shoulder. Check these thresholds independently of the length invariant.
-- On contact, signed hand-forward distance opposes signed foot-forward distance.
-- Phase-shift the second leg and arm by four frames. Front/back joints, depth and
-  attitudes mirror; screen lighting remains fixed. Side far limbs have a 1px
-  offset and remain behind the near limbs.
+At a 9×8 head the references agree: eyes are one pixel, a two-pixel vertical
+stack (the 16-bit standard; Mario's eye), a 2×2 with a light top row, or a
+two-pixel horizontal line (reads older / unimpressed); a brow is one dark pixel
+directly on the eye; a mouth is at most a straight 1–2 px line and never a
+curve; no nose (Miyamoto needed a moustache to make Mario's read); the eye line
+sits at the same place on every head and identity comes from hair and colour.
+`EYE_STYLES = dot | stacked | lit | line`, `BROW_STYLES = none | flat`,
+`MOUTH_STYLES = none | line` (two rows under the eye line), `JAW = square |
+narrow`. Hair is a silhouette decision drawn per style and facing: short,
+swept, spiky (spikes root on cap columns), long (to the shoulders), ponytail,
+mohawk, bald.
 
-### Authored motion — Inference + Implemented
+### Pose DSL — Implemented
 
-| Animation | Frames | Root y offsets | Timing / loop |
-|---|---|---|---|
-| idle | 4 | `0,1,1,0` | `400,200,400,200 ms`; loop |
-| walk | 8 / 6 / 4 | `1,2,0,1,1,2,0,1` | 800 ms total; loop |
-| run | 8 / 6 / 4 | `−2,0,2,3,−2,0,2,3` | 640 ms total; loop |
-| jump | 6 | `4,0,1,0,4,1` | `120,140,180,160,120,160 ms`; no loop |
+A limb is authored as where its extremity is (`end`), which side the joint bends
+on screen (`bend`), how much of it the camera sees (`reach`, or `"fit"` for a
+joint bending toward the camera: straight but shorter), the foot attitude and
+draw order. Legs are targeted in ground space (the pelvis bob never moves a
+planted foot); arms in body space. Standing height is the ceiling for planted
+frames. A cycle authors ONE leg path and the same-side arm; the other side is
+the same path phase-shifted by four frames (front/back mirror is automatic).
+Reduction 8 → 6 drops `down`, 6 → 4 drops `up` (walk); run drops `fall` then
+`recover`; total cycle time is preserved.
 
-Walk: contact → down → pass → up, then the other leg. Contact separates the
-legs and opposes the arms; down transfers weight; passing lifts the swing foot
-at least 4 px and puts the body at neutral standing height. Never insert idle.
-The planted side ankle moves backward exactly 3 px per full-cycle frame.
+### Authored motion — must-show per key
 
-| Side walk key | L ankle dx,dy | L wrist dx,dy |
+| Animation | Keys per stride | What each frame must show |
 |---|---|---|
-| contact-L | `6,0` | `−4,11` |
-| down-L | `3,0` | `−3,11` |
-| pass-L | `0,0` | `0,12` |
-| up-L | `−3,0` | `2,11` |
-| contact-R | `−6,−1` | `4,10` |
-| down-R | `−3,−3` | `3,11` |
-| pass-R | `1,−4` | `0,11` |
-| up-R | `4,−2` | `−2,11` |
+| walk (8, 100 ms) | contact · down · pass · up | heel strikes at the widest spread with arms at their extremes, body low · weight onto the front foot, lowest · swing leg passes under the body with the knee up and foot off the ground, tallest = standing · swing leg reaching forward, stance heel lifting |
+| run (8, 80 ms) | flight · fall · contact · recover | both feet off the ground, highest, knee driving forward · widest reach · front leg straight, foot strikes, body drops · lowest and thinnest, legs crossing; chest leans forward, elbows stay bent |
+| idle (4; 400/200/400/200) | rest · sink · low · rise | neutral · 1 px down, knees soften, arms open · hold, head settles late · up, head still low |
+| jump (6, pose-only) | crouch · rise · apex · fall · land · recover | squash · stretch, arms back · tucked, relaxed · arms up, head down, legs extend · squash · toward standing — the figure never moves inside the cell |
 
-Front/back walking ankles use `(1,0),(0,0),(0,0),(0,0),(0,−1),(0,−4),
-(−1,−5),(0,−2)`. Their hidden forward positions follow the side-view x track.
-Arms likewise use the side-view forward track, with view-specific vertical
-positions. Forward arms cover the torso in front view; reverse the overlap
-in back view. Lifted back feet show a darker sole.
-
-Run: flight → fall → contact → recover. Lean the side chest 2 px forward,
-keep both feet off the ground in flight, fold the trailing leg, and pump bent
-elbows. Its side ankle path is `(5,−5),(7,−2),(7,0),(1,0),(−6,−8),(−4,−9),
-(0,−7),(4,−5)`. Front/back targets are `(0,−5),(1,−2),(1,0),(0,0),(0,−7),
-(0,−8),(−1,−7),(−1,−5)`. Full tables live in `poses/run.ts`.
-
-Idle keeps four distinct frames and a one-frame head lag, without flaring knees.
-Jump uses deeper crouch/landing, overhead arms at takeoff, asymmetrically tucked
-knees at apex, and extending legs on descent. Takeoff hands must be above the
-head, apex feet above descent feet, and landing hips at least 4 px below neutral.
-
-### Where the jump went, and the preview correction
-
-The supplied plan required pose-only jump frames. The first implementation
-removed upward translation, but its weak poses made that look like a missing
-jump. Exported frames still stay in their 32×48 cells. The Workbench now has
-**Jump motion**, enabled by default, to demonstrate them against a fixed floor.
-It rises to 16 source pixels, shows a small ground shadow, descends, lands and
-stops. Disable it to inspect the raw poses. This preview-only travel never
-changes the exported PNG, atlas coordinates or rig root. Playback uses each
-pose's authored milliseconds; selecting apex while paused shows the peak.
-
-### Feet and rendering
-
-Side feet span four columns, with `heel`/`toe` rotating the contact row by one
-pixel. Front/back feet are three columns wide. Grounded `flat`, `heel`, `toe`
-and `plant` masks must contain a pixel on row 45. `lift` and `sole` follow the
-airborne ankle. Head sits above torso, legs and feet in layer order. Keep every
-frame connected; the neck must still join a stretched head.
-
-### Reduction, export and compatibility
-
-Walk 8→6 drops down, then 6→4 drops up; retain contact and passing. Run drops
-fall, then recover; retain flight and contact. Distribute integer milliseconds
-evenly so the total duration remains exactly 800 ms / 640 ms.
-
-Names are `walk-01-contact-L`, etc. Atlas animation fields are
-`{id,key,label,ms,loop}`. Guides and preview travel are not baked into exports.
-Unknown recipe keys are ignored; `pose` is the legacy animation fallback;
-unknown actions become walk and removed facings become front. Old wardrobe
-recipes render the new mannequin, rather than reproduce deleted art.
+Front/back cheats: forward foot a row lower and a pixel outward (the boot dips
+below the baseline); lifted foot 3–4 rows up with the knee kicked 2 px out;
+forward-swinging hand raised across the hip over the trunk, back hand behind it;
+the lifted foot shows its sole from behind. Side: near limbs over the trunk,
+far limbs behind and darker, far leg a pixel back.
 
 ## What the earlier rig got wrong
 
