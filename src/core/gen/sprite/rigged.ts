@@ -1,13 +1,20 @@
 // Compose the solved mannequin through the shared sprite material pipeline.
 
-import type { Palette } from "../../palette";
+import { Palette, resampleRamp } from "../../palette";
 import type { StyleProfile } from "../../style/profile";
 import { bodyLayers, type BodyPlan, type RasterLayer } from "./body";
 import { FORM_IDS, MaterialBuffer } from "./material";
 import type { RigFrame } from "./rig";
-import { aaPass, contactShade, formShade, outlinePass, resolve, spriteLight } from "./shade";
+import { aaPass, contactShade, formShade, outlinePass, resolve, spriteLight, type SpriteRenderSpec } from "./shade";
 import type { Facing } from "./facing";
-import { tierPalette, type TierSpec } from "./tier";
+
+const RENDER_SPEC: SpriteRenderSpec = {
+  shades: 5,
+  selout: true,
+  aa: true,
+  contact: true,
+  minFormWidth: 3,
+};
 
 export interface RiggedRenderResult {
   buffer: ReturnType<typeof resolve>;
@@ -19,9 +26,10 @@ export function renderRiggedFrame(
   facing: Facing,
   frame: RigFrame,
   style: StyleProfile,
-  tier: TierSpec,
 ): RiggedRenderResult {
-  const palette = tierPalette(style, tier);
+  const palette = new Palette(style.ramps.map(ramp =>
+    ramp.colors.length <= 1 ? ramp : { name: ramp.name, colors: resampleRamp(ramp.colors, RENDER_SPEC.shades) },
+  ));
   const rampNames = style.ramps.map((r) => r.name);
   const rampIndex = new Map(rampNames.map((name, index) => [name, index + 1]));
   const light = spriteLight(style);
@@ -30,14 +38,14 @@ export function renderRiggedFrame(
 
   layers.filter(layer => layer.name !== "eyes").forEach((layer, index) => {
     const part = rasterLayer(layer, index + 1, style, rampIndex);
-    formShade(part, { ...tier, minFormWidth: 5 }, light, FORM_IDS[layer.form]);
+    formShade(part, { ...RENDER_SPEC, minFormWidth: 5 }, light, FORM_IDS[layer.form]);
     composed.blit(part, 0, 0);
   });
 
-  contactShade(composed, tier);
+  contactShade(composed, RENDER_SPEC);
   const inkName = style.roles.ink;
-  outlinePass(composed, tier, light, rampIndex.get(inkName) ?? rampIndex.get(style.roles.ink)!);
-  aaPass(composed, tier);
+  outlinePass(composed, RENDER_SPEC, light, rampIndex.get(inkName) ?? rampIndex.get(style.roles.ink)!);
+  aaPass(composed, RENDER_SPEC);
   const buffer = resolve(composed, palette, rampNames);
   // Eyes are marks on skin, not protruding objects casting contact shadows.
   const eyes = layers.find(layer => layer.name === "eyes");

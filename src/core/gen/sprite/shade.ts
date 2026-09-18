@@ -27,7 +27,14 @@ import { PixelBuffer } from "../../pixelbuffer";
 import type { Palette } from "../../palette";
 import type { StyleProfile } from "../../style/profile";
 import { FORM_IDS, MaterialBuffer } from "./material";
-import type { TierSpec } from "./tier";
+
+export interface SpriteRenderSpec {
+  shades: number;
+  selout: boolean;
+  aa: boolean;
+  contact: boolean;
+  minFormWidth: number;
+}
 
 export interface Light {
   x: -1 | 0 | 1;
@@ -77,7 +84,7 @@ function runsInRow(buf: MaterialBuffer, y: number): [number, number][] {
  * `minFormWidth` are skipped — a 2px limb has no room for a light side and a
  * dark side, and splitting it gives two stripes of noise instead of a volume.
  */
-export function formShade(buf: MaterialBuffer, tier: TierSpec, light: Light, form: number): void {
+export function formShade(buf: MaterialBuffer, tier: SpriteRenderSpec, light: Light, form: number): void {
   if (light.x === 0 && light.y === 0) return;
   if (form === FORM_IDS.flat) return;
   const step = 1 / Math.max(1, tier.shades - 1);
@@ -143,7 +150,7 @@ export function formShade(buf: MaterialBuffer, tier: TierSpec, light: Light, for
  * ramp — impossible in v2, where shading ran after compositing and no part
  * boundaries survived to be shaded against.
  */
-export function contactShade(buf: MaterialBuffer, tier: TierSpec): void {
+export function contactShade(buf: MaterialBuffer, tier: SpriteRenderSpec): void {
   if (!tier.contact) return;
   const step = 1 / Math.max(1, tier.shades - 1);
   const out = Float32Array.from(buf.tone);
@@ -182,7 +189,7 @@ const N4: [number, number][] = [
  * At the 8-bit tier there is no shade budget for that subtlety, so the whole
  * silhouette gets a hard ink keyline instead.
  */
-export function outlinePass(buf: MaterialBuffer, tier: TierSpec, light: Light, inkRamp: number): void {
+export function outlinePass(buf: MaterialBuffer, tier: SpriteRenderSpec, light: Light, inkRamp: number): void {
   const shadowDirs: [number, number][] = [
     [-light.x, 0],
     [0, -light.y],
@@ -246,7 +253,7 @@ export function outlinePass(buf: MaterialBuffer, tier: TierSpec, light: Light, i
  * ramp: a corner pixel whose two orthogonal neighbours are both a full step
  * away from it takes the step between.
  */
-export function aaPass(buf: MaterialBuffer, tier: TierSpec): void {
+export function aaPass(buf: MaterialBuffer, tier: SpriteRenderSpec): void {
   if (!tier.aa) return;
   const step = 1 / Math.max(1, tier.shades - 1);
   const out = Float32Array.from(buf.tone);

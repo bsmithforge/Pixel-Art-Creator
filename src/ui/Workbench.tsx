@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { byCategory, getGenerator } from "../core/gen/registry";
 import { defaultParams, resolveSchema, type Category, type GenParams } from "../core/gen/types";
 import { paletteOf, type StyleProfile } from "../core/style/profile";
+import { HAIR_COLORS, SKIN_TONES } from "../core/gen/sprite/appearance";
+import { FACINGS, type Facing } from "../core/gen/sprite/facing";
+import { RIG_ANIMATION_IDS } from "../core/gen/sprite/rig";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
 import { downloadLayersZip } from "../export/zip";
-import { downloadSheetZip } from "../export/spritesheet";
+import { characterRows, downloadSheetZip } from "../export/spritesheet";
 import { downloadTilesetZip } from "../export/tileset";
 import { makeRecipeId, type Recipe } from "../export/recipe";
 import { ParamPanel } from "./ParamPanel";
@@ -92,6 +95,7 @@ export function Workbench({
   useEffect(() => { setView("composed"); setPlaying(false); }, [gen?.id, values.animation, values.frames]);
 
   const [playing, setPlaying] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [jumpMotion, setJumpMotion] = useState(true);
   const [showBones, setShowBones] = useState(false);
   const [allFacings, setAllFacings] = useState(false);
@@ -110,9 +114,9 @@ export function Workbench({
     const timer = setTimeout(() => {
       if (frameIndex === spriteFrames.length - 1 && !frame.animation?.loop) setPlaying(false);
       else setView(spriteFrames[(frameIndex + 1) % spriteFrames.length].name);
-    }, frame.animation?.ms ?? 100);
+    }, (frame.animation?.ms ?? 100) / playbackRate);
     return () => clearTimeout(timer);
-  }, [playing, spriteFrames, frameIndex]);
+  }, [playing, spriteFrames, frameIndex, playbackRate]);
 
   if (!gen) {
     const ph = PLACEHOLDERS[category];
@@ -142,6 +146,11 @@ export function Workbench({
     await downloadLayersZip(baseName, res.composed, res.layers, palette, exportScale);
   };
 
+  const doExportSheet = async () => {
+    if (gen.category !== "sprite") return;
+    await downloadSheetZip(baseName, characterRows(gen, state.seed, values, style), palette, exportScale);
+  };
+
   const doSave = () => {
     onSaveRecipe({
       id: makeRecipeId(),
@@ -157,9 +166,32 @@ export function Workbench({
     setTimeout(() => setSavedFlash(false), 1200);
   };
 
+  const randomizeCharacter = () => {
+    const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)].id;
+    const hairColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)].id;
+    onState({
+      ...state,
+      seed: randomSeed(),
+      params: { ...state.params, skinTone, hairColor },
+    });
+  };
+
+  const rotateCharacter = (direction: -1 | 1) => {
+    const current = FACINGS.includes(values.facing as Facing) ? values.facing as Facing : "front";
+    const next = FACINGS[(FACINGS.indexOf(current) + direction + FACINGS.length) % FACINGS.length];
+    onState({ ...state, params: { ...state.params, facing: next } });
+  };
+
   return (
     <div className="workbench">
       <aside className="card side">
+        {category === "sprite" && (
+          <div className="side-heading">
+            <span className="eyebrow">Character creator</span>
+            <h2>Build your hero</h2>
+            <p>Choose a look, then preview each in-game animation.</p>
+          </div>
+        )}
         {gens.length > 1 && (
           <div className="param-row">
             <label>Generator</label>
@@ -176,31 +208,41 @@ export function Workbench({
           </div>
         )}
         <ParamPanel
-          schema={resolveSchema(gen, values)}
+          schema={resolveSchema(gen, values).filter(spec => !(category === "sprite" && spec.group === "Animation"))}
           values={values}
           onChange={(key, value) => onState({ ...state, params: { ...state.params, [key]: value } })}
         />
       </aside>
 
       <section className="stage">
-        <div className="toolbar card">
-          <input
-            className="seed-input"
-            value={state.seed}
-            spellCheck={false}
-            onChange={(e) => onState({ ...state, seed: e.target.value })}
-            title="Seed — same seed, same art, forever"
-          />
-          <button className="btn" onClick={() => onState({ ...state, seed: randomSeed() })} title="New random seed">
-            🎲
-          </button>
-          <button
-            className={`btn ${showVariants ? "active" : ""}`}
-            onClick={() => setShowVariants(!showVariants)}
-            title="Show 12 seed variations"
-          >
-            Variants
-          </button>
+        <div className={`toolbar card ${category === "sprite" ? "character-toolbar" : ""}`}>
+          {category === "sprite" ? (
+            <button className="btn" onClick={randomizeCharacter} title="Choose a random skin tone and hair colour">
+              <span aria-hidden="true">✦</span> Randomize look
+            </button>
+          ) : (
+            <>
+              <label className="seed-label" htmlFor={`${category}-seed`}>Seed</label>
+              <input
+                id={`${category}-seed`}
+                className="seed-input"
+                value={state.seed}
+                spellCheck={false}
+                onChange={(e) => onState({ ...state, seed: e.target.value })}
+                title="Seed — same seed, same art, forever"
+              />
+              <button className="btn" onClick={() => onState({ ...state, seed: randomSeed() })} title="New random seed">
+                🎲
+              </button>
+              <button
+                className={`btn ${showVariants ? "active" : ""}`}
+                onClick={() => setShowVariants(!showVariants)}
+                title="Show 12 seed variations"
+              >
+                Variants
+              </button>
+            </>
+          )}
           <div className="toolbar-spacer" />
           <button className="btn" onClick={doSave}>
             {savedFlash ? "Saved ✓" : "Save recipe"}
@@ -230,7 +272,7 @@ export function Workbench({
           {res?.layers && gen.category === "sprite" && (
             <button
               className="btn"
-              onClick={() => res.layers && downloadSheetZip(baseName, res.layers, palette, exportScale)}
+              onClick={doExportSheet}
               title="Frames packed as a horizontal strip + atlas JSON"
             >
               Sheet .zip
@@ -249,7 +291,7 @@ export function Workbench({
                   {!spriteFrames && <button className={`chip ${view === "composed" ? "active" : ""}`} onClick={() => setView("composed")}>
                     composed
                   </button>}
-                  {res.layers.map((l) => (
+                  {!spriteFrames && res.layers.map((l) => (
                     <button
                       key={l.name}
                       className={`chip ${(selectedFrame?.name ?? view) === l.name ? "active" : ""}`}
@@ -261,35 +303,90 @@ export function Workbench({
                   ))}
                 </div>
               )}
-              {spriteFrames && <div className="sprite-controls card">
-                <button className="btn" onClick={() => {
-                  if (!playing && frameIndex === spriteFrames.length - 1 && !selectedFrame?.animation?.loop) setView(spriteFrames[0].name);
-                  setPlaying(!playing);
-                }}>{playing ? "Pause" : "Play"}</button>
-                <label><input type="checkbox" checked={showBones} onChange={e => setShowBones(e.target.checked)} /> Bones</label>
-                <label><input type="checkbox" checked={allFacings} onChange={e => setAllFacings(e.target.checked)} /> All facings</label>
-                {selectedFrame?.animation?.id === "jump" && <label>
-                  <input type="checkbox" checked={jumpMotion} onChange={e => setJumpMotion(e.target.checked)} /> Jump motion
-                </label>}
-                <span>{frameIndex + 1}/{spriteFrames.length} · {selectedFrame?.animation?.key} · {selectedFrame?.animation?.ms} ms</span>
-                <p>{selectedFrame?.animation?.label}</p>
-              </div>}
-              <div className="preview-wrap card">
-                {selectedFrame?.animation?.id === "jump" && jumpMotion
-                  ? <JumpPreview frame={selectedFrame} colorTable={palette.table} playing={playing} showGrid={showGrid} showBones={showBones} />
-                  : <PreviewCanvas buffer={shown} colorTable={palette.table} showGrid={showGrid}
-                    guides={showBones ? selectedFrame?.guides : undefined} />}
-                {selectedFrame?.animation?.id === "jump" && <p className="jump-caption">{jumpMotion ? "Jump motion preview · exported frames stay aligned" : "Pose-only view · movement is supplied by your game"}</p>}
-              </div>
-              <div className="meta">
-                <span>
-                  {res.width} × {res.height} px · generated in {result!.ms.toFixed(1)} ms
-                </span>
-                <label className="grid-toggle">
-                  <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
-                  pixel grid
-                </label>
-              </div>
+              {spriteFrames ? <div className="character-preview card">
+                <div className="sprite-controls">
+                  <div className="preview-title">
+                    <span className="eyebrow">Live preview</span>
+                    <strong>Character animation</strong>
+                  </div>
+                  <label className="preview-select-control">
+                    <span>Action</span>
+                    <select value={String(values.animation)} onChange={event => onState({
+                      ...state, params: { ...state.params, animation: event.target.value },
+                    })}>
+                      {RIG_ANIMATION_IDS.map(animation => (
+                        <option key={animation} value={animation}>{animation[0].toUpperCase() + animation.slice(1)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {!['idle', 'jump'].includes(String(values.animation)) && <label className="preview-select-control frames-control">
+                    <span>Frames</span>
+                    <select value={String(values.frames)} onChange={event => onState({
+                      ...state, params: { ...state.params, frames: event.target.value },
+                    })}>
+                      {[8, 6, 4].map(count => <option key={count} value={count}>{count}</option>)}
+                    </select>
+                  </label>}
+                  <label className="preview-select-control speed-control"><span>Speed</span>
+                    <select value={playbackRate} onChange={e => setPlaybackRate(Number(e.target.value))}>
+                      <option value={0.5}>0.5×</option>
+                      <option value={1}>1×</option>
+                      <option value={1.5}>1.5×</option>
+                      <option value={2}>2×</option>
+                    </select>
+                  </label>
+                  <div className="preview-control-spacer" />
+                  <button className={`btn play-btn ${playing ? "active" : "primary"}`} onClick={() => {
+                    if (!playing && frameIndex === spriteFrames.length - 1 && !selectedFrame?.animation?.loop) setView(spriteFrames[0].name);
+                    setPlaying(!playing);
+                  }}><span aria-hidden="true">{playing ? "Ⅱ" : "▶"}</span> {playing ? "Pause" : "Play"}</button>
+                  <details className="preview-options">
+                    <summary aria-label="Preview options">•••</summary>
+                    <div>
+                      <label><input type="checkbox" checked={showBones} onChange={e => setShowBones(e.target.checked)} /> Bones</label>
+                      <label><input type="checkbox" checked={allFacings} onChange={e => setAllFacings(e.target.checked)} /> All facings</label>
+                      {selectedFrame?.animation?.id === "jump" && <label>
+                        <input type="checkbox" checked={jumpMotion} onChange={e => setJumpMotion(e.target.checked)} /> Jump motion
+                      </label>}
+                    </div>
+                  </details>
+                  <div className="pose-caption">
+                    <span><strong>{selectedFrame?.animation?.key}</strong> · {selectedFrame?.animation?.label}</span>
+                    <span className="frame-counter">Frame {frameIndex + 1} of {spriteFrames.length}</span>
+                  </div>
+                </div>
+                <div className="preview-wrap character-stage">
+                  <button className="rotate-btn rotate-left" onClick={() => rotateCharacter(-1)}
+                    title="Rotate character left" aria-label="Rotate character left">‹</button>
+                  <div className="preview-content">
+                    {selectedFrame?.animation?.id === "jump" && jumpMotion
+                      ? <JumpPreview frame={selectedFrame} colorTable={palette.table} playing={playing} showGrid={showGrid} showBones={showBones} />
+                      : <PreviewCanvas buffer={shown} colorTable={palette.table} showGrid={showGrid} checker={false}
+                        guides={showBones ? selectedFrame?.guides : undefined} />}
+                    {selectedFrame?.animation?.id === "jump" && <p className="jump-caption">{jumpMotion ? "Jump motion preview · exported frames stay aligned" : "Pose-only view · movement is supplied by your game"}</p>}
+                    <span className="facing-label">{values.facing === "side" ? "Side · facing right" : String(values.facing)}</span>
+                  </div>
+                  <button className="rotate-btn rotate-right" onClick={() => rotateCharacter(1)}
+                    title="Rotate character right" aria-label="Rotate character right">›</button>
+                </div>
+                <div className="preview-footer meta">
+                  <span>{res.width} × {res.height} px</span>
+                  <label className="grid-toggle">
+                    <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+                    Pixel grid
+                  </label>
+                </div>
+              </div> : <>
+                <div className="preview-wrap card">
+                  <PreviewCanvas buffer={shown} colorTable={palette.table} showGrid={showGrid} />
+                </div>
+                <div className="meta">
+                  <span>{res.width} × {res.height} px · generated in {result!.ms.toFixed(1)} ms</span>
+                  <label className="grid-toggle">
+                    <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} /> pixel grid
+                  </label>
+                </div>
+              </>}
               {spriteFrames && <SpriteStrip gen={gen} params={values} seed={state.seed} style={style}
                 result={res} allFacings={allFacings} selected={selectedFrame?.name ?? ""}
                 onPick={(facing, frame) => {

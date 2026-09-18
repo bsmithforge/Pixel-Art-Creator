@@ -12,11 +12,16 @@ export type GenParams = Record<string, ParamValue>;
 export interface ParamSpec {
   key: string;
   label: string;
-  type: "int" | "float" | "enum" | "toggle";
+  type: "int" | "float" | "enum" | "toggle" | "color";
+  /** Optional UI grouping; generators without groups keep the compact legacy layout. */
+  group?: string;
+  /** Short supporting copy shown under a control label. */
+  help?: string;
   min?: number;
   max?: number;
   step?: number;
-  options?: { value: string; label: string }[];
+  /** `color` turns an enum into an accessible visual swatch picker. */
+  options?: { value: string; label: string; color?: string; custom?: boolean }[];
   default: ParamValue;
 }
 

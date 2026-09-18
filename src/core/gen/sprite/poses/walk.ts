@@ -35,9 +35,9 @@ export function walkCycle(facing: Facing): CycleSpec {
       { end: [0, 1], foot: "plant", z: "near", reach: "fit" },
       { end: [0, 0], foot: "plant", z: "near", reach: "fit" },
       { end: [0, 0], foot: "plant", z: "near", reach: "fit" },
-      // swing (far): toe-off 1px up → 3px up → 4px up at the pass → 2px up reaching,
+      // swing (far): toe-off 3px up → heel folded → 4px up at the pass → 2px up reaching,
       // foreshortened so the knee kicks out ~2px on screen (back view shows the sole)
-      { end: [0, -1], foot: lifted, z: "far", bend: "out", reach: 0.92 },
+      { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.92 },
       { end: [0, -3], foot: lifted, z: "far", bend: "out", reach: 0.72 },
       { end: [0, -4], foot: lifted, z: "far", bend: "out", reach: 0.75 },
       { end: [1, -2], foot: lifted, z: "far", bend: "out", reach: 0.82 },
