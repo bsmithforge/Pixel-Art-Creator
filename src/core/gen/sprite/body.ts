@@ -118,7 +118,10 @@ export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
   const headH = Math.max(6, Math.round(figureH / 5 * (ratios.headSize ?? 1)));
   const headW = 2 * Math.floor((headH + 1) / 2) + 1;
   const neckH = 2;
-  const legH = Math.round(figureH * 0.4 * (ratios.legLength ?? 1));
+  // A bigger head is paid for by the trunk AND the legs (60/40), so a big
+  // head never leaves a stubby trunk on full-length legs.
+  const headExtra = headH - Math.round(figureH / 5);
+  const legH = Math.round(figureH * 0.4 * (ratios.legLength ?? 1)) - Math.round(headExtra * 0.4);
   const trunkH = Math.max(10, figureH - headH - neckH - legH);
   const legSegments = figureH - headH - neckH - trunkH - 2;
   const thighH = Math.floor(legSegments / 2);
@@ -460,7 +463,7 @@ export function bodyLayers(
   // shoulders instead of on a post.
   // Neck width is ½–⅔ of the head (Slynyrd 17): 5px on a 9px head, 7px on
   // a muscular one — a 3px neck is what made the head a ball on a stick.
-  const neckHalfW = Math.max(2, Math.round(plan.headW * (0.55 + 0.12 * muscle) / 2));
+  const neckHalfW = Math.max(side ? 1 : 2, Math.round(plan.headW * ((side ? 0.4 : 0.55) + 0.12 * muscle) / 2));
   const neckTop = pose.neck.y - 1;
   const neckRows = Math.max(1, shoulderC.y - neckTop);
   for (let y = neckTop; y <= shoulderC.y; y++) {
@@ -527,12 +530,15 @@ export function bodyLayers(
   // Widest at the eye line; the jaw either stays square to a broad chin or
   // narrows two pixels earlier. Profile carries the face forward low down.
   const baseRows = side
-    ? face.jaw === "narrow" ? [5, 7, 8, 8, 8, 7, 5, 3] : [5, 7, 8, 8, 8, 7, 6, 4]
+    ? face.jaw === "narrow" ? [5, 7, 8, 9, 9, 7, 5, 3] : [5, 7, 8, 9, 9, 8, 6, 4]
     : face.jaw === "narrow" ? [5, 7, 9, 9, 9, 7, 5, 3] : [5, 7, 9, 9, 9, 8, 7, 5];
-  const rows = Array.from({ length: plan.headH }, (_, row) =>
-    baseRows[Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1))]);
+  // Profile: the cranium sits BEHIND the centre line and the face in front of
+  // it — an egg leaning forward, with the back of the skull over the neck.
+  const baseShift = [0, -1, -1, -1, 0, 1, 1, 1];
+  const rowIndex = (row: number): number => Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1));
+  const rows = Array.from({ length: plan.headH }, (_, row) => baseRows[rowIndex(row)]);
   const rowLeft = (row: number): number => {
-    const hx = pose.head.x + (side && row >= 3 ? 1 : 0);
+    const hx = pose.head.x + (side ? baseShift[rowIndex(row)] : 0);
     return hx - Math.floor((rows[row] - 1) / 2);
   };
   rows.forEach((width, row) => fillRectMask(head, rowLeft(row), top + row, rowLeft(row) + width - 1, top + row));
@@ -546,7 +552,7 @@ export function bodyLayers(
   const cap = (extra: number, rowsDown: number): void => {
     for (let row = 0; row < rowsDown; row++) {
       const w = rows[row] + (row >= 1 && row < rowsDown ? extra : 0);
-      const left = (side ? hx + (row >= 3 ? 1 : 0) : hx) - Math.floor((w - 1) / 2);
+      const left = rowLeft(row) - (Math.floor((w - 1) / 2) - Math.floor((rows[row] - 1) / 2));
       fillRectMask(hair, left, top + row, left + w - 1, top + row);
     }
   };

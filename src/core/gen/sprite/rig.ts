@@ -129,7 +129,8 @@ export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyP
       const bend = key.bend ?? (facing === "side" ? (kind === "leg" ? "fwd" : "back") : "out");
       const direction = bend === "fwd" ? -1 : bend === "back" ? 1 : bend === "out" ? -outward : outward;
       const solved = solveTwoBone([origin.x, origin.y], target, a, b, direction);
-      const joint = key.joint ? [origin.x + outward * key.joint[0], origin.y + key.joint[1]] : solved.joint;
+      // An explicit joint is authored against the reference limb too.
+      const joint = key.joint ? [origin.x + outward * key.joint[0] * scale, origin.y + key.joint[1] * scale] : solved.joint;
       pose.reachErrors.push(solved.clamped);
       if (kind === "leg") {
         pose[`hip${side}`] = origin;
