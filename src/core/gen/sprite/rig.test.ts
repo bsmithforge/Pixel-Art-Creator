@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BODY_JOINTS, BODY_PLAN, bodyLayers, maskOf, unionMask, validateBodyPlan, type Point3 } from "./body";
 import { FACINGS } from "./facing";
-import { guidesFor, neutralRig, rigAnimation, RIG_ANIMATION_IDS, solveTwoBone, solveSpatialLimb } from "./rig";
+import { guidesFor, neutralRig, rigAnimation, RIG_ANIMATION_IDS, solveTwoBone } from "./rig";
 import { expectOneIsland } from "./testUtil";
 
 const plan = BODY_PLAN;
@@ -22,22 +22,14 @@ describe("two-bone geometry", () => {
   });
 });
 
-it("spatial IK preserves actual segment lengths when the knee bends toward the camera", () => {
-  const solved = solveSpatialLimb([1, 13, 4], 9, 9, [0, 0, 1]);
-  expect(Math.hypot(...solved.joint)).toBeCloseTo(9);
-  expect(Math.hypot(...solved.joint.map((n, i) => n - solved.end[i]))).toBeCloseTo(9);
-  expect(solved.joint[2]).toBeGreaterThan(solved.end[2]);
-  expect(solved.clamped).toBe(0);
-});
-
 describe("mannequin rig", () => {
   it("validates the one body and neutral landmarks", () => {
     expect(validateBodyPlan(plan)).toEqual([]);
     for (const facing of FACINGS) {
       const pose = neutralRig(plan, facing);
-      expect(pose.hipL.y).toBe(25); expect(pose.kneeL.y).toBe(34);
+      expect(pose.hipL.y).toBe(29); expect(pose.kneeL.y).toBe(36);
       expect(pose.footL.y).toBe(43); expect(pose.toeL.y).toBe(45);
-      expect(pose.handL.y).toBe(26);
+      expect(pose.handL.y).toBe(30);
     }
   });
   for (const facing of FACINGS) for (const id of RIG_ANIMATION_IDS) {
@@ -54,14 +46,15 @@ describe("mannequin rig", () => {
         }
         expect(Math.max(...pose.reachErrors), `${tag}: target clamped`).toBeLessThanOrEqual(0.5);
         for (const side of ["L", "R"] as const) for (const kind of ["arm", "leg"] as const) {
-          const reach = frame.spec[`${kind}${side}`].reach ?? 1;
           const points = kind === "leg" ? [pose[`hip${side}`], pose[`knee${side}`], pose[`foot${side}`]]
             : [pose[`shoulder${side}`], pose[`elbow${side}`], pose[`hand${side}`]];
-          const depths = [0, pose.bendDepth[`${kind === "leg" ? "knee" : "elbow"}${side}`] ?? 0,
-            pose.bendDepth[`${kind === "leg" ? "foot" : "hand"}${side}`] ?? 0];
           const lengths = kind === "leg" ? [plan.thighH, plan.shinH] : [plan.upperArmH, plan.forearmH];
+          const authored = frame.spec[`${kind}${side}`].reach ?? 1;
+          const reach = authored === "fit"
+            ? Math.min(1, distance(points[0], points[2]) / (lengths[0] + lengths[1]))
+            : authored;
           for (let i = 1; i < 3; i++) {
-            const length = Math.hypot(distance(points[i - 1], points[i]), depths[i] - depths[i - 1]);
+            const length = distance(points[i - 1], points[i]);
             expect(Math.abs(length - lengths[i - 1] * reach), `${tag}/${kind}${side}`).toBeLessThanOrEqual(1);
           }
         }
@@ -110,7 +103,7 @@ describe("mannequin rig", () => {
   it("uses the same walk bob in all facings, with passing at neutral and down lowest", () => {
     for (const facing of FACINGS) {
       const frames = rigAnimation(plan, facing, "walk").frames;
-      expect(frames.map(f => f.pose.pelvis.y)).toEqual([26, 27, 25, 26, 26, 27, 25, 26]);
+      expect(frames.map(f => f.pose.pelvis.y)).toEqual([30, 31, 29, 30, 30, 31, 29, 30]);
       for (const i of [0, 4]) {
         const pose = frames[i].pose;
         // Forward swing projects up in front/back and forward in side view.
@@ -146,18 +139,20 @@ describe("mannequin rig", () => {
       expect(jump.frames.every(f => f.spec.root[1] >= 0)).toBe(true);
     }
   });
-  it("front/back gait bends into depth and hands oppose the stepping leg", () => {
+  it("front/back lifted legs bend visibly on screen and hands oppose the stepping leg", () => {
     for (const facing of ["front", "back"] as const) for (const id of ["walk", "run"] as const) {
       for (const frame of rigAnimation(plan, facing, id).frames) for (const side of ["L", "R"] as const) {
         const { pose } = frame;
-        // Regresses the sideways knees/elbows which previously passed length tests.
-        expect(Math.abs(pose[`knee${side}`].x - pose[`hip${side}`].x)).toBeLessThanOrEqual(1);
-        expect(Math.abs(pose[`elbow${side}`].x - pose[`shoulder${side}`].x)).toBeLessThanOrEqual(1);
-        if (frame.key.startsWith("contact")) {
-          const forwardFoot = frame.spec[`leg${side}`].forward ?? 0;
-          const forwardHand = frame.spec[`arm${side}`].forward ?? 0;
-          if (forwardFoot !== 0) expect(Math.sign(forwardHand)).toBe(-Math.sign(forwardFoot));
+        // A foreshortened swing leg reads only if the knee kicks out on screen —
+        // the top-down artists' cheat. Straight-but-shorter legs are the shuffle.
+        if (["lift", "sole"].includes(pose.feet[side]) && pose[`foot${side}`].y <= 40) {
+          expect(Math.abs(pose[`knee${side}`].x - pose[`hip${side}`].x), `${facing}/${id}/${frame.key}/${side}`).toBeGreaterThanOrEqual(1);
         }
+      }
+      for (const i of [0, 4]) {
+        const pose = rigAnimation(plan, facing, id).frames[i].pose;
+        const stance = i === 0 ? "L" : "R", swing = i === 0 ? "R" : "L";
+        expect(pose[`hand${swing}`].y, `${facing}/${id}/${i}`).toBeLessThan(pose[`hand${stance}`].y);
       }
     }
   });

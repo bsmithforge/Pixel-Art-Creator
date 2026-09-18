@@ -11,7 +11,7 @@ export function runCycle(facing: Facing): CycleSpec {
     : [[0, 10], [0, 11], [0, 10], [0, 11], [-2, 6], [-2, 7], [-2, 6], [-1, 9]];
   const leg: LimbKey[] = ends.map((end, i) => ({ end, bend: side ? "fwd" : "out",
     foot: i === 2 || i === 3 ? side ? "flat" : "plant" : back ? "sole" : "lift",
-    reach: 1, forward: [5, 7, 7, 1, -6, -4, 0, 4][i],
+    reach: 1,
     z: i < 4 ? "near" : "far",
   }));
   return {
@@ -22,6 +22,6 @@ export function runCycle(facing: Facing): CycleSpec {
       "Right foot strikes · weight drops", "Right stance bends · legs cross · lowest"],
     ms: 80, root: [-2, 0, 2, 3, -2, 0, 2, 3],
     chest: Array.from({ length: 8 }, () => side ? [2, 0] : [0, 0]), leg,
-    arm: wrists.map((end, i) => ({ end, forward: [-5, -4, -5, -2, 5, 4, 5, 2][i], bend: side ? "back" : "out", z: (i < 4) !== back ? "far" : "near" })),
+    arm: wrists.map((end, i) => ({ end, bend: side ? "back" : "out", z: (i < 4) !== back ? "far" : "near" })),
   };
 }

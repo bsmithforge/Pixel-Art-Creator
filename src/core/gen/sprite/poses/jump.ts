@@ -15,9 +15,7 @@ export function jumpPoses(facing: Facing): PoseSpec[] {
     const air = i >= 1 && i <= 3;
     const leg = (end: Vec, far: boolean): LimbKey => ({ end, z: side && far ? "far" : "near",
       foot: air ? facing === "back" ? "sole" : "lift" : side ? "flat" : "plant" });
-    const arm: LimbKey = { end: hands[i], bend: side ? "back" : "out",
-      // Arms intentionally abduct for balance in the air; ordinary gait does not.
-      bendProjection: side ? 1 : air ? 0.7 : 0.2 };
+    const arm: LimbKey = { end: hands[i], bend: side ? "back" : "out" };
     return { id, label: ["Crouch · hips lower · arms draw back", "Takeoff · arms swing overhead · trailing knee folds",
       "Apex · knees tuck · arms open for balance", "Descent · legs reach for landing · arms stay lifted",
       "Landing · knees absorb impact · torso leans forward", "Recover · straighten toward standing"][i],

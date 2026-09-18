@@ -12,11 +12,11 @@ export function walkCycle(facing: Facing): CycleSpec {
   const leg: LimbKey[] = ends.map((end, i) => ({ end, bend: side ? "fwd" : "out",
     foot: side ? (["heel", "flat", "flat", "toe", "toe", "lift", "lift", "lift"] as const)[i]
       : i < 4 ? "plant" : back ? "sole" : "lift",
-    reach: 1, forward: [6, 3, 0, -3, -6, -3, 1, 4][i],
+    reach: 1,
     z: i < 4 ? "near" : "far",
   }));
   const arm: LimbKey[] = wrists.map((end, i) => ({ end, bend: side ? "back" : "out",
-    reach: 1, forward: [-4, -3, 0, 2, 4, 3, 0, -2][i],
+    reach: 1,
     z: (i < 4) !== back ? "far" : "near",
   }));
   return {

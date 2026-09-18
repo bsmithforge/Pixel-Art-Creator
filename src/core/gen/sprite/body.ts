@@ -36,9 +36,8 @@ export const BODY_JOINTS = [
 export type BodyJoint = (typeof BODY_JOINTS)[number];
 export type BodyPose = Record<BodyJoint, Point3> & {
   feet: Record<"L" | "R", FootAttitude>;
+  /** Per-limb clamp distance when a target exceeded reach; tests keep it near zero. */
   reachErrors: number[];
-  /** Bend depth before projection. Draw-order z is deliberately separate. */
-  bendDepth: Partial<Record<BodyJoint, number>>;
 };
 
 export interface BodyPlan {
@@ -66,13 +65,21 @@ export interface BodyPlan {
   shinH: number;
 }
 
-/** Project-authored six-head mannequin; coordinates are pixels. */
+/**
+ * The one body: a 5-head "heroic" figure resolved to whole pixels.
+ *
+ * 8 head + 2 neck + 14 trunk + 16 legs = 40 rows on a 48-row cell. Legs are
+ * thigh 7 + shin 7 + a 2-row foot, so the ankle sits two rows above the sole
+ * and a foot can be drawn as its own block — the part that sells a walk.
+ * Wrists land level with the crotch (7 + 7 from a shoulder at row 16), which
+ * is where a 5-head figure's hands hang.
+ */
 export const BODY_PLAN: BodyPlan = {
   id: "heroic-32", name: "Heroic 32×48", cellW: 32, cellH: 48,
   figureH: 40, top: 6, soleY: 45, centerX: 16,
-  headW: 7, headH: 7, neckH: 1, trunkH: 12, legH: 20,
-  shoulderW: 12, hipW: 9, armThick: 3, legThick: 4,
-  upperArmH: 6, forearmH: 6, thighH: 9, shinH: 9,
+  headW: 9, headH: 8, neckH: 2, trunkH: 14, legH: 16,
+  shoulderW: 16, hipW: 11, armThick: 3, legThick: 4,
+  upperArmH: 7, forearmH: 7, thighH: 7, shinH: 7,
 };
 
 /** Fail fast when an edited plan crosses a pixel-readability threshold. */
@@ -86,8 +93,9 @@ export function validateBodyPlan(plan: BodyPlan): string[] {
   if (plan.shoulderW < plan.headW + 2) errors.push("shoulders need at least 1px beyond the head per side");
   if (plan.armThick < 2 || plan.legThick < 2) errors.push("limbs thinner than 2px collapse under shading");
   if (plan.neckH < 1 && plan.figureH >= 24) errors.push("figures 24px and taller need a visible neck row");
+  if (plan.thighH + plan.shinH + 2 !== plan.legH) errors.push("legH must be thigh + shin + a 2-row foot");
   const headsTall = plan.figureH / plan.headH;
-  const [minHeads, maxHeads] = [5.5, 6.2];
+  const [minHeads, maxHeads] = [4.7, 5.3];
   if (headsTall < minHeads || headsTall > maxHeads) {
     errors.push(`${headsTall.toFixed(2)} heads falls outside ${minHeads}–${maxHeads}`);
   }
@@ -108,9 +116,14 @@ export function maskOf(plan: BodyPlan): PixelBuffer {
   return new PixelBuffer(plan.cellW, plan.cellH);
 }
 
-/** Orthographic side projection is body depth, not front-facing shoulder span. */
+/**
+ * Trunk widths. `shoulderW` is the span the arms hang from; the trunk under it
+ * is one arm thickness narrower per side, so a hanging arm reads as a limb
+ * beside the body rather than as the body's own edge. In profile the trunk is
+ * body depth, not shoulder span.
+ */
 export function projectedWidths(plan: BodyPlan, facing: Facing): { shoulder: number; hip: number } {
-  if (facing !== "side") return { shoulder: plan.shoulderW, hip: plan.hipW };
+  if (facing !== "side") return { shoulder: plan.shoulderW - plan.armThick - 1, hip: plan.hipW };
   return {
     shoulder: Math.max(plan.armThick + 3, Math.round(plan.shoulderW * 0.55)),
     hip: Math.max(plan.legThick + 2, Math.round(plan.hipW * 0.7)),
@@ -224,7 +237,9 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
     fillTaperedCapsuleMask(mask, calf, c, kind === "leg" ? 1.4 : 1, 0.7);
     const z = Math.round((a.z + b.z + c.z) / 3);
     const base = kind === "arm" ? (z < 0 ? 16 : 46) : 20 + z;
-    layers.push({ name: `${kind}-${side}`, role: "skin", tone: z < 0 ? 0.44 : 0.6, depth: base, form: "cylinder", mask });
+    // Near limbs a touch lighter than the trunk, far limbs clearly darker: in
+    // profile the near arm hangs over the trunk and only tone separates them.
+    layers.push({ name: `${kind}-${side}`, role: "skin", tone: z < 0 ? 0.42 : kind === "arm" ? 0.7 : 0.62, depth: base, form: "cylinder", mask });
     const tip = maskOf(plan);
     if (kind === "arm") {
       fillRectMask(tip, c.x, c.y, c.x + (facing === "side" ? 1 : side === "L" ? -1 : 1), c.y + 1);
@@ -259,9 +274,12 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   const rib = { ...shoulderCenter, y: shoulderCenter.y + 3 };
   const waist = { x: Math.round((shoulderCenter.x + hipCenter.x) / 2), y: hipCenter.y - 3, z: 0 };
   // Sloping shoulders, rib cage, waist and pelvis are separate silhouette landmarks.
-  fillTaperedMassMask(torso, { ...shoulderCenter, y: shoulderCenter.y - 1 }, shoulderCenter, widths.shoulder - 4, widths.shoulder);
-  fillTaperedMassMask(torso, shoulderCenter, rib, widths.shoulder, widths.shoulder - 1);
-  fillTaperedMassMask(torso, rib, waist, widths.shoulder - 1, widths.hip - 2);
+  // The top row spans shoulder to shoulder (it is what the arms hang from); the
+  // trunk below is narrower so the arms sit beside it.
+  const span = facing === "side" ? widths.shoulder : plan.shoulderW - 2;
+  fillTaperedMassMask(torso, { ...shoulderCenter, y: shoulderCenter.y - 1 }, shoulderCenter, span - 2, span);
+  fillTaperedMassMask(torso, shoulderCenter, rib, widths.shoulder, widths.shoulder);
+  fillTaperedMassMask(torso, rib, waist, widths.shoulder, widths.hip - 2);
   fillTaperedMassMask(torso, waist, hipCenter, widths.hip - 2, widths.hip);
   layers.push({ name: "torso", role: "skin", tone: 0.62, depth: 30, form: "cylinder", mask: torso });
 
@@ -280,7 +298,7 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   const headY = headRasterCenterY(plan, pose);
   const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
   // A compact skull with temples and a narrowing jaw. No bulbous cranium or beak.
-  const rows = facing === "side" ? [3, 5, 5, 6, 5, 4, 3] : [3, 5, 7, 7, 5, 5, 3];
+  const rows = facing === "side" ? [4, 6, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 7, 7, 5];
   rows.forEach((width, row) => {
     const cx = pose.head.x + (facing === "side" && row >= 3 ? 1 : 0);
     fillRectMask(head, cx - Math.floor(width / 2), top + row, cx + Math.ceil(width / 2) - 1, top + row);
@@ -289,8 +307,8 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   if (facing !== "back") {
     const eyes = maskOf(plan);
     const y = Math.round(headY);
-    if (facing === "front") { eyes.set(pose.head.x - 1, y, 1); eyes.set(pose.head.x + 1, y, 1); }
-    else eyes.set(pose.head.x + 2, y, 1);
+    if (facing === "front") { eyes.set(pose.head.x - 2, y, 1); eyes.set(pose.head.x + 2, y, 1); }
+    else eyes.set(pose.head.x + 3, y, 1);
     layers.push({ name: "eyes", role: "ink", tone: 0, depth: 66, form: "flat", mask: eyes });
   }
   return layers.sort((a, b) => a.depth - b.depth);
