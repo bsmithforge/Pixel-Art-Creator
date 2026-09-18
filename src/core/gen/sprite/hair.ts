@@ -73,7 +73,7 @@ export function hairLayers(
 
   // 2. Fringe: the hairline cut across the forehead.
   const drop: number = hair.fringeDrop;
-  if (!back && hair.fringe !== "none" && drop > 0) {
+  if (!back && hair.fringe !== "none" && drop > 0 && hair.top !== "spiky") {
     if (side) {
       // The bangs are the front-edge overhang over the forehead rows.
       const front = right(hairline);
@@ -155,32 +155,59 @@ export function hairLayers(
     else fillRectMask(mask, centreX - 1, crownTop - rise, centreX + 1, crownTop);
   }
   if (hair.top === "spiky") {
-    // Big serrations on a mass (Crono, not a crown): a sawtooth skyline with
-    // a six-column period — heights 1,2,3,4,3,2 — so each spike is five wide
-    // at the base, four tall, and neighbours overlap at their bases with no
-    // valley reaching the skull. Outer spikes lean outward; in profile every
-    // spike rakes back toward the nape. Sideways spikes at the temples.
-    const l = rowLeft(0) - vol;
-    const r = right(0) + vol;
-    const period = 6;
-    const skyline = [1, 2, 3, 4, 3, 2];
-    const mid = (l + r) / 2;
-    for (let x = l; x <= r; x++) {
-      const phase = ((x - l + 1) % period + period) % period;
-      const height = Math.min(crownRoom, skyline[phase]);
-      const lean = side ? -1 : x < mid - 2 ? -1 : x > mid + 2 ? 1 : 0;
-      for (let i = 1; i <= height; i++) set(x + lean * Math.floor((i - 1) / 2), crownTop - i);
+    // Final-Fantasy spiky: the whole silhouette is spikes. A wedge of hair
+    // wider than the face, from above the crown down over the brow, whose
+    // TOP edge is a sawtooth (five-wide, four-tall serrations leaning out),
+    // whose SIDES throw spikes outward, and whose BOTTOM over the forehead is
+    // a row of downward points — never a flat brim anywhere.
+    const wideRow = Math.min(H - 1, 3);
+    const wl = rowLeft(wideRow) - Math.min(vol + 1, 2);
+    const wr = right(wideRow) + Math.min(vol + 1, 2);
+    const bangRows = Math.max(1, drop);
+    const bottom = top + hairline + bangRows - 1;            // lowest bang row (points hang below it)
+    if (side) {
+      // Profile: the wedge runs from the brow back past the nape.
+      const fl = rowLeft(wideRow) - Math.min(vol + 1, 2);
+      const fr = right(hairline) + 1;
+      for (let y = crownTop; y <= bottom; y++) hline(fl, y <= top + hairline ? fr : right(Math.min(H - 1, y - top)), y);
+      // Skyline raking back.
+      for (let x = fl; x <= fr; x++) {
+        const phase = ((x - fl + 1) % 6 + 6) % 6;
+        const height = Math.min(crownRoom, [1, 2, 3, 4, 3, 2][phase]);
+        for (let i = 1; i <= height; i++) set(x - Math.floor((i - 1) / 2) - (i > 1 ? 1 : 0), crownTop - i);
+      }
+      // Points down over the brow at the front, and back off the nape.
+      for (let k = 0; k < 2; k++) { set(fr - 1 - k * 3, bottom + 1); if (k === 0) set(fr - 1, bottom + 2); }
+      for (const row of [2, 4, 6]) if (row < H) { const e = fl; hline(e - 3, e - 1, top + row); hline(e - 2, e - 1, top + row - 1); }
+    } else {
+      // The wedge.
+      for (let y = crownTop; y <= bottom; y++) {
+        const taper = y === crownTop ? 1 : 0;
+        hline(wl + taper, wr - taper, y);
+      }
+      // Top: serrations across the full wedge, leaning out from the centre.
+      const mid = (wl + wr) / 2;
+      for (let x = wl; x <= wr; x++) {
+        const phase = ((x - wl + 2) % 6 + 6) % 6;
+        const height = Math.min(crownRoom, [1, 2, 3, 4, 3, 2][phase]);
+        const lean = x < mid - 2 ? -1 : x > mid + 2 ? 1 : 0;
+        for (let i = 1; i <= height; i++) set(x + lean * Math.floor((i - 1) / 2), crownTop - i);
+      }
+      // Sides: spikes thrown outward from the wedge's flanks.
+      for (const [row, len] of [[1, 3], [3, 2]] as const) {
+        const y = top + row;
+        if (y > bottom) continue;
+        hline(wl - len, wl - 1, y); hline(wr + 1, wr + len, y);
+        hline(wl - Math.max(1, len - 1), wl - 1, y - 1); hline(wr + 1, wr + Math.max(1, len - 1), y - 1);
+      }
+      // Bottom: bangs as downward points over the brow, sparing the eye row.
+      const eyeY = top + eyeRow;
+      for (let x = wl + 1; x <= wr - 1; x++) {
+        const phase = ((x - wl) % 4 + 4) % 4;
+        const depth = [2, 1, 0, 1][phase];
+        for (let i = 1; i <= depth; i++) if (bottom + i < eyeY) set(x, bottom + i);
+      }
     }
-    // Temple spikes: a sideways triangle three long, two thick at the base.
-    const v = Math.min(vol, 1);
-    const temple = (row: number, edge: number, dir: number): void => {
-      if (!mask.get(edge, top + row)) return;
-      hline(edge + dir, edge + 3 * dir, top + row);
-      hline(edge + dir, edge + 2 * dir, top + row + 1);
-      set(edge + dir, top + row - 1);
-    };
-    if (side) { temple(1, rowLeft(1) - v, -1); temple(4, rowLeft(4) - v, -1); }
-    else { temple(1, rowLeft(1) - v, -1); temple(1, right(1) + v, 1); }
   }
 
   // 5. Side locks in front of the ears.
