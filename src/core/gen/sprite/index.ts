@@ -51,6 +51,7 @@ export const characterSprite: Generator = {
 
       ratio("shoulderWidth", "Shoulder width", "Span the arms hang from."),
       ratio("headSize", "Head size", "1 = five heads tall; 16-bit heroes sit a little above."),
+      ratio("posture", "Posture", "Slouch ← → proud: head and chest carriage in profile."),
       ratio("armLength", "Arm length", "1 = wrists level with the crotch."),
       ratio("legLength", "Leg length", "Legs' share of the height; the trunk absorbs the rest."),
       choice("eyes", "Eyes", EYE_STYLES, c.face.eyes),

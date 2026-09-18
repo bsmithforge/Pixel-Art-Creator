@@ -79,8 +79,12 @@ export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyP
   const legScale = (plan.thighH + plan.shinH) / REFERENCE_LIMB;
   const [rx, rawRy] = spec.root;
   const ry = Math.sign(rawRy) * Math.round(Math.abs(rawRy) * legScale);
-  const [tx, ty] = spec.chest ?? [0, 0];
-  const [hx, hy] = spec.head ?? [0, 0];
+  // Posture is a standing offset under every animation: a slouch carries the
+  // head forward and down with the chest back; a proud stance does the reverse.
+  const posture = plan.posture ?? 0.6;
+  const lean = facing === "side" ? Math.round((posture - 0.5) * 2) : 0;   // -1 … +1
+  const [tx, ty] = [(spec.chest?.[0] ?? 0) + lean, spec.chest?.[1] ?? 0];
+  const [hx, hy] = [(spec.head?.[0] ?? 0) - lean + (facing === "side" && posture < 0.3 ? 1 : 0), (spec.head?.[1] ?? 0) + (posture < 0.3 ? 1 : 0)];
   const pose = {
     pelvis: p(cx + rx, hipY + ry),
     chest: p(cx + rx + tx, shoulderY + Math.round(plan.trunkH * 0.35) + ry + ty),

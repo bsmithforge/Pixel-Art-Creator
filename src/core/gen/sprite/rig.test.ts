@@ -40,7 +40,7 @@ describe("mannequin rig", () => {
     }
   });
   it("derives valid integer rigs throughout the height range", () => {
-    expect(bodyPlanForHeight(BODY_PLAN.figureH)).toEqual(BODY_PLAN);
+    expect(bodyPlanForHeight(BODY_PLAN.figureH)).toEqual({ ...BODY_PLAN, posture: 0.6 });
     expect(bodyPlanForHeight(-100).figureH).toBe(MIN_FIGURE_HEIGHT);
     expect(bodyPlanForHeight(100).figureH).toBe(MAX_FIGURE_HEIGHT);
     for (let height = MIN_FIGURE_HEIGHT; height <= MAX_FIGURE_HEIGHT; height++) {

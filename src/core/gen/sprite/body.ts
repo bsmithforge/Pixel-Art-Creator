@@ -64,6 +64,8 @@ export interface BodyPlan {
   forearmH: number;
   thighH: number;
   shinH: number;
+  /** 0 slouch … 1 proud; applied as head/chest offsets by the rig. */
+  posture?: number;
 }
 
 /**
@@ -110,6 +112,8 @@ export interface BodyRatios {
   shoulderWidth?: number;
   /** Head height, ×0.9–1.3; width follows and stays odd so the eyes centre. */
   headSize?: number;
+  /** 0 slouch (head forward and down, chest back) … 1 proud (chest out, head back). */
+  posture?: number;
 }
 
 export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
@@ -144,6 +148,7 @@ export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
     thighH,
     shinH,
     shoulderW: Math.max(BODY_PLAN.headW + 2, Math.min(20, shoulderW)),
+    posture: ratios.posture ?? 0.6,
   };
 }
 
@@ -475,9 +480,10 @@ export function bodyLayers(
   const baseRows = side
     ? face.jaw === "narrow" ? [5, 7, 8, 9, 9, 7, 5, 3] : [5, 7, 8, 9, 9, 8, 6, 4]
     : face.jaw === "narrow" ? [5, 7, 9, 9, 9, 7, 5, 3] : [5, 7, 9, 9, 9, 8, 7, 5];
-  // Profile: the cranium sits BEHIND the centre line and the face in front of
-  // it — an egg leaning forward, with the back of the skull over the neck.
-  const baseShift = [0, -1, -1, -1, 0, 1, 1, 1];
+  // Profile: a rounded back and a FLAT face-front. Rows 1–4 sit a pixel
+  // behind the centre (the cranium), the face rows keep the same front edge,
+  // and the chin tucks under — never a beak jutting forward.
+  const baseShift = [0, -1, -1, -1, -1, 0, 0, 0];
   const rowIndex = (row: number): number => Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1));
   const rows = Array.from({ length: plan.headH }, (_, row) => baseRows[rowIndex(row)]);
   const rowLeft = (row: number): number => {
@@ -508,7 +514,16 @@ export function bodyLayers(
     const l = Math.round(centre - (w - 1) / 2);
     return [l, l + w - 1];
   };
-  const [neckTopLeft, neckTopRight] = spanOf(chinLeft, chinRight, minNeckW, 1);
+  // The neck rises from under the MIDDLE of the skull (the chin overhangs its
+  // front), so in profile it is a column, not a stalk off the chin.
+  const skullMid = Math.round(plan.headH * 0.45);
+  const midCentre = rowLeft(skullMid) + (rows[skullMid] - 1) / 2;
+  const chinCentre = (chinLeft + chinRight) / 2;
+  const neckCentre = side ? Math.round((midCentre + chinCentre) / 2) : chinCentre;
+  // Top width: the anatomical minimum, allowed one pixel past the chin each side.
+  const neckTopW = Math.min(rows[chinRow] + 2, Math.max(3, minNeckW));
+  const neckTopLeft = Math.round(neckCentre - (neckTopW - 1) / 2);
+  const neckTopRight = neckTopLeft + neckTopW - 1;
   const trunkTopXs = Array.from({ length: plan.cellW }, (_, x) => x).filter((x) => trunk.get(x, shoulderC.y));
   const [neckBottomLeft, neckBottomRight] = spanOf(Math.min(...trunkTopXs), Math.max(...trunkTopXs), minNeckW, 1);
   const neckTop = top + chinRow;               // overlaps the chin row

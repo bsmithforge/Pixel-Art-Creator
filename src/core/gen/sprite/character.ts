@@ -69,6 +69,8 @@ export interface Character {
   shoulderWidth: number;
   /** Multiplier on head height; 1 = 8 rows on a 40px figure (5 heads). */
   headSize: number;
+  /** 0 slouch … 1 proud. */
+  posture: number;
   face: Face;
 }
 
@@ -83,6 +85,7 @@ export const RANGES = {
   legLength: { min: 0.85, max: 1.15 },
   shoulderWidth: { min: 0.85, max: 1.15 },
   headSize: { min: 0.9, max: 1.45 },
+  posture: { min: 0, max: 1 },
 } as const;
 
 const clamp = (v: number, { min, max }: { min: number; max: number }): number => Math.min(max, Math.max(min, v));
@@ -116,6 +119,7 @@ export function rollCharacter(seed: string): Character {
     // of stature (Slynyrd's 26×32 dummy, Chrono Trigger), so the roll lives
     // between 1.15 and 1.35 (9–11 rows on a 40px figure).
     headSize: roundTo(rng.sub("head").float(1.15, 1.35), 0.05),
+    posture: roundTo(rng.sub("posture").float(0.35, 0.9), 0.05),
     face: {
       eyes: pick(EYE_STYLES, "eyes"),
       brow: pick(BROW_STYLES, "brow"),
@@ -150,6 +154,7 @@ export function resolveCharacter(seed: string, params: GenParams): Character {
     legLength: numeric("legLength"),
     shoulderWidth: numeric("shoulderWidth"),
     headSize: numeric("headSize"),
+    posture: numeric("posture"),
     face: {
       eyes: choice("eyes", EYE_STYLES, base.face.eyes),
       brow: choice("brow", BROW_STYLES, base.face.brow),
@@ -166,7 +171,7 @@ export function characterParams(c: Character): GenParams {
     hairCustomColor: c.hairCustomColor, hairStyle: c.hairStyle, femaleBody: c.femaleBody,
     height: c.height, muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition,
     chestSize: c.chestSize, gutSize: c.gutSize, buttSize: c.buttSize, armLength: c.armLength, legLength: c.legLength,
-    shoulderWidth: c.shoulderWidth, headSize: c.headSize, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
+    shoulderWidth: c.shoulderWidth, headSize: c.headSize, posture: c.posture, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
   };
 }
 
