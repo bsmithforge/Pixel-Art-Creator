@@ -1,17 +1,40 @@
 import type { Facing } from "../facing";
 import type { LimbKey, PoseSpec } from "../rig";
 
+/**
+ * Pedro Medeiros' bouncy idle. The body drops one pixel with the knees
+ * softening and the arms opening, holds, and comes back up. The head is one
+ * frame behind the body (down late, up late) and the arms are still open on
+ * the way up, so the loop never repeats a frame.
+ *
+ * Frame 0 is the rig's neutral pose (`neutralRig`): straight arm [0, 14],
+ * straight leg [0, 0].
+ */
 export function idlePoses(facing: Facing): PoseSpec[] {
+  const side = facing === "side";
   return ["rest", "sink", "low", "rise"].map((id, i) => {
     const low = i === 1 || i === 2;
-    // A 1px sink bends the knees TOWARD the camera in front/back, which on
-    // screen is a straight leg one row shorter — never bow legs.
-    const leg: LimbKey = { end: [0, 0], foot: facing === "side" ? "flat" : "plant", reach: facing === "side" ? 1 : "fit" };
-    const arm: LimbKey = { end: [low ? 1 : 0, low ? 13 : 14], reach: facing === "side" ? 1 : "fit" };
-    return { id, label: ["Rest · standing height", "Knees soften · arms open", "Low hold · head settles", "Body rises · head follows"][i],
-      ms: i % 2 === 0 ? 400 : 200, root: [0, low ? 1 : 0], head: [0, i >= 2 ? 1 : 0],
-      legL: { ...leg, z: "near" }, legR: { ...leg, z: facing === "side" ? "far" : "near" },
-      armL: { ...arm, z: "near" }, armR: { ...arm, z: facing === "side" ? "far" : "near" },
+    const open = i >= 1;
+    // Side: a 1px sink bends the knee forward by about 1px (reach .95), not
+    // the 3px a full-length two-bone solve would kick. Front/back: the knee
+    // bends toward the camera, which on screen is a straight leg one row
+    // shorter — never bow legs.
+    const leg: LimbKey = side
+      ? { end: [0, 0], foot: "flat", reach: low ? 0.95 : 1 }
+      : { end: [0, 0], foot: "plant", reach: "fit" };
+    // Arms open one pixel (out in front/back, back in profile) and hang from
+    // the lowered shoulders, so the hands drop with the body: mass preserved.
+    const arm: LimbKey = { end: [open ? (side ? -1 : 1) : 0, 14], reach: "fit" };
+    return {
+      id,
+      label: ["Rest · standing height", "Sink · knees soften · arms open", "Low hold · head settles late", "Rise · head still low · arms closing"][i],
+      ms: i % 2 === 0 ? 400 : 200,
+      root: [0, low ? 1 : 0],
+      // Head absolute rows 9, 10, 11, 10: it keeps settling through the hold
+      // and is still low on the way up — one frame behind the body's 29, 30, 30, 29.
+      head: [0, [0, 0, 1, 1][i]],
+      legL: { ...leg, z: "near" }, legR: { ...leg, z: side ? "far" : "near" },
+      armL: { ...arm, z: "near" }, armR: { ...arm, z: side ? "far" : "near" },
     };
   });
 }
