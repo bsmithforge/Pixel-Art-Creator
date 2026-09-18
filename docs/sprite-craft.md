@@ -33,6 +33,8 @@ No tutorial pixels, coordinate tables, palettes or sprite assets are copied.
 | [Sandro Maglione: Pixel art eyes](https://www.sandromaglione.com/articles/pixel-art-eyes-techniques-and-styles) | Published: eye forms per resolution (1 px, 2-px stack, 2×2 with light top, 2-px line reads older); brow = one dark pixel on the eye; identity from hair and colour |
 | [Pixnote: character guide](https://pixnote.net/en/learn/character/) | Published: eye ladder 1×1 → 1×2 → 2×2 by sprite size; mouth 1–2 px at 16×16; expressions change eyes and mouth only |
 | [Derek Yu: Pixel art basics](https://www.derekyu.com/makegames/pixelart.html) | Published: Mario's eye is two stacked pixels; the nose only reads with a contrasting shape beside it |
+| [Slynyrd Pixelblog 29](https://www.slynyrd.com/blog/2020/7/28/pixelblog-29-anime-faces-and-hair) | Published: hair as flow lines from a crown cowlick → flat silhouette mass → shadows → highlights; spiky = jagged outline around the mass; bangs as hairline cuts |
+| [Tuts+ Kandi Runner](https://design.tutsplus.com/tutorials/kandi-runner-create-a-pixel-art-sprite-from-scratch--cms-21705) | Published: counted locks (4 bangs, 2 side), shadow under the bang overhang on the forehead |
 | [Slynyrd Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy) | Published: 6-head model, face divisions (eyes at half head height), neck ½–⅔ head wide |
 
 ## Body contract — Inference + Implemented
@@ -92,9 +94,30 @@ curve; no nose (Miyamoto needed a moustache to make Mario's read); the eye line
 sits at the same place on every head and identity comes from hair and colour.
 `EYE_STYLES = dot | stacked | lit | line`, `BROW_STYLES = none | flat`,
 `MOUTH_STYLES = none | line` (two rows under the eye line), `JAW = square |
-narrow`. Hair is a silhouette decision drawn per style and facing: short,
-swept, spiky (spikes root on cap columns), long (to the shoulders), ponytail,
-mohawk, bald.
+narrow`.
+
+### Hair — Published (Slynyrd 29, Tuts+ Kandi Runner) + Implemented
+
+Hair is a parameter model drawn in the order the references build it: **one
+flat mass around the skull → the hairline cut → length → crown → locks and
+tail → shadow under the bangs → shine on the crown** (`hair.ts`, from the skull
+geometry `body.ts` computes, so it follows any head size and facing).
+
+| Parameter | Values | Draws |
+|---|---|---|
+| `length` | 0 crop · 1 above the ears · 2 jaw · 3 shoulder · 4 long | side masses (front), the back mass to the nape/shoulder (profile), full width (back) |
+| `volume` | 0–2 px | how far the mass stands off the skull on top and behind |
+| `fringe` + `fringeDrop` + `sweep` | none / straight / swept / parted / jagged; 0–3 rows; −1/0/1 | the hairline cut: a flat band, a diagonal exposing the far side, two lobes around a one-pixel part, two-pixel teeth |
+| `top` | flat / round / spiky / crest | spiky = a rippled mass (crown up 2 rows everywhere, wide-based teeth to 3, nubs on the temples) — never antennae on a cap; crest = a 3-wide ridge 3 px proud |
+| `sideLocks` | 0–2 | locks in front of the ears, two rows each |
+| `tail` | none / ponytail / bun | profile and back only |
+| `shine` | bool | a dashed arc one row under the crown edge (`light` mask) |
+
+The bangs' shadow falls on the **forehead skin** (Tuts+: "note the shadow right
+above the eyes") as the head part's own shade mask. Presets (Bald, Buzz, Crop,
+Swept, Spiky, Bob, Curtains, Long, Ponytail, Bun, Mohawk, Wild, Undercut) are
+bundles of these; the seed picks one (Bald 8 %) and jitters drop, volume, sweep
+and shine; each field is pinnable under Advanced → Hair.
 
 ### Pose DSL — Implemented
 

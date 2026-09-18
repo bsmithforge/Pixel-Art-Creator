@@ -2,7 +2,8 @@ import { PixelBuffer } from "../../pixelbuffer";
 import type { Role } from "../../style/profile";
 import type { Facing } from "./facing";
 import type { Form } from "./material";
-import type { Face, HairStyle } from "./character";
+import type { Face, Hair } from "./character";
+import { hairLayers } from "./hair";
 
 export type FootAttitude = "flat" | "heel" | "toe" | "lift" | "plant" | "sole";
 
@@ -186,6 +187,8 @@ export interface RasterLayer {
    * treat them as a nearer object and halo them.
    */
   shade?: PixelBuffer;
+  /** Pixels of THIS part drawn one shade lighter (a shine band). */
+  light?: PixelBuffer;
   /** Strength of the authored definition marks (0 hides them, 1 is full). */
   shadeStrength?: number;
 }
@@ -308,7 +311,7 @@ export interface BodyLook {
   chestSize?: number;
   gutSize?: number;
   buttSize?: number;
-  hairStyle?: HairStyle;
+  hair?: Hair | null;
   face?: Face;
 }
 
@@ -327,7 +330,7 @@ export function bodyLayers(
   const chestSize = clamp01(look.chestSize ?? 0.55);
   const gutSize = clamp01(look.gutSize ?? 0.3);
   const buttSize = clamp01(look.buttSize ?? 0.45);
-  const hairStyle: HairStyle = look.hairStyle ?? "short";
+  const hair = look.hair ?? null;
   const face: Face = look.face ?? { eyes: "dot", brow: "none", mouth: "none", jaw: "square" };
   const add = (name: string, role: Role, tone: number, depth: number, form: Form, mask: PixelBuffer): void => {
     layers.push({ name, role, tone, depth, form, mask });
@@ -582,65 +585,21 @@ export function bodyLayers(
 
   // Hair is a silhouette decision, drawn per style and per facing: what the
   // crown does, whether it drops past the jaw, and what hangs off the back.
-  const hair = maskOf(plan);
   const hx = pose.head.x;
   const eyeRow = top + Math.round(plan.headH * 0.5);
-  const cap = (extra: number, rowsDown: number): void => {
-    for (let row = 0; row < rowsDown; row++) {
-      const w = rows[row] + (row >= 1 && row < rowsDown ? extra : 0);
-      const left = rowLeft(row) - (Math.floor((w - 1) / 2) - Math.floor((rows[row] - 1) / 2));
-      fillRectMask(hair, left, top + row, left + w - 1, top + row);
-    }
-  };
-  const temples = (down: number): void => {
-    if (side) fillRectMask(hair, rowLeft(3) - 1, top + 3, rowLeft(3) + 1, top + down);
-    else if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + down);
-    else { fillRectMask(hair, hx - 5, top + 3, hx - 4, top + down); fillRectMask(hair, hx + 4, top + 3, hx + 5, top + down); }
-  };
-  switch (hairStyle) {
-    case "bald":
-      break;
-    case "short":
-      cap(0, 3);
-      if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + 4);
-      break;
-    case "swept":
-      cap(2, 4);
-      temples(4);
-      if (side) fillRectMask(hair, rowLeft(2) - 2, top + 1, rowLeft(2), top + 5);   // volume swept behind
-      break;
-    case "spiky":
-      cap(2, 3);
-      {
-        // Spikes root on the cap's own top row (every other column of it) so
-        // none can float; the tallest stands on the middle spike.
-        const capLeft = (side ? hx : hx) - Math.floor((rows[0] - 1) / 2);
-        const cols: number[] = [];
-        for (let x = capLeft; x <= capLeft + rows[0] - 1; x += 2) { hair.set(x, top - 1, 1); cols.push(x); }
-        hair.set(cols[Math.floor(cols.length / 2)], top - 2, 1);
+  const hairLayer = hairLayers(plan, facing, pose, { top, rows, rowLeft, centreX: hx }, hair)[0];
+  if (hairLayer) {
+    layers.push(hairLayer);
+    // The bangs cast their shadow on the FOREHEAD (Tuts+: "note the shadow
+    // right above the eyes"): darken the skin row directly under the hair.
+    const headShade = maskOf(plan);
+    for (let y = top; y < top + plan.headH; y++) {
+      for (let x = 0; x < plan.cellW; x++) {
+        if (hairLayer.mask.get(x, y) && !hairLayer.mask.get(x, y + 1) && head.get(x, y + 1)) headShade.set(x, y + 1, 1);
       }
-      break;
-    case "long":
-      cap(2, 4);
-      temples(eyeRow - top + 2);
-      // Falls to the shoulders: down the sides in front, the whole back from behind.
-      if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + plan.headH + 3);
-      else if (side) fillRectMask(hair, rowLeft(3) - 2, top + 3, rowLeft(3) + 1, top + plan.headH + 3);
-      else { fillRectMask(hair, hx - 5, top + 3, hx - 4, top + plan.headH + 2); fillRectMask(hair, hx + 4, top + 3, hx + 5, top + plan.headH + 2); }
-      break;
-    case "ponytail":
-      cap(0, 3);
-      if (facing === "back") { fillRectMask(hair, hx - 4, top + 3, hx + 4, top + 4); fillRectMask(hair, hx - 1, top + 5, hx + 1, top + plan.headH + 4); }
-      else if (side) fillRectMask(hair, rowLeft(2) - 2, top + 2, rowLeft(2) - 1, top + plan.headH + 3);
-      break;
-    case "mohawk":
-      // A three-wide crest standing two pixels proud of the crown; from the
-      // side it runs front to back.
-      if (side) fillRectMask(hair, rowLeft(0) - 1, top - 2, rowLeft(0) + rows[0], top + 1);
-      else fillRectMask(hair, hx - 1, top - 2, hx + 1, top + 1);
-      break;
+    }
+    layers.find((l) => l.name === "head")!.shade = headShade;
   }
-  add("hair", "hair", 0.6, 64, "sphere", hair);
 
   if (facing !== "back") {
     const ink = maskOf(plan);

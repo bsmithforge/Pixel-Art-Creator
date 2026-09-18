@@ -2,7 +2,8 @@ import { str, type Generator, type LayerResult, type ParamSpec } from "../types"
 import { characterStyle, HAIR_COLORS, SKIN_TONES } from "./appearance";
 import { bodyPlanFor } from "./body";
 import {
-  BROW_STYLES, EYE_STYLES, HAIR_STYLES, JAW_STYLES, MOUTH_STYLES, RANGES, resolveCharacter, rollCharacter,
+  BROW_STYLES, EYE_STYLES, HAIR_FRINGES, HAIR_PRESETS, HAIR_TAILS, HAIR_TOPS, JAW_STYLES, MOUTH_STYLES, RANGES,
+  resolveCharacter, rollCharacter,
 } from "./character";
 import { FACINGS, type Facing } from "./facing";
 import { guidesFor, rigAnimation, RIG_ANIMATION_IDS, type RigAnimationId } from "./rig";
@@ -31,7 +32,7 @@ export const characterSprite: Generator = {
       ...(str(params.skinTone) === "custom" ? [{ key: "skinCustomColor", label: "Custom skin colour", type: "color" as const,
         group: "Look", default: c.skinCustomColor }] : []),
       { key: "hairStyle", label: "Hair", type: "enum", group: "Look", default: c.hairStyle,
-        options: HAIR_STYLES.map(({ id: value, label }) => ({ value, label })) },
+        options: HAIR_PRESETS.map(({ id: value, label }) => ({ value, label })) },
       { key: "hairColor", label: "Hair colour", type: "enum", group: "Look", default: c.hairColor,
         options: [...HAIR_COLORS.map(({ id: value, label, swatch: color }) => ({ value, label, color })),
           { value: "custom", label: "Custom", color: str(params.hairCustomColor, c.hairCustomColor), custom: true }] },
@@ -54,6 +55,22 @@ export const characterSprite: Generator = {
       ratio("posture", "Posture", "Slouch ← → proud: head and chest carriage in profile."),
       ratio("armLength", "Arm length", "1 = wrists level with the crotch."),
       ratio("legLength", "Leg length", "Legs' share of the height; the trunk absorbs the rest."),
+      ...(c.hair ? [
+        { key: "hairLength", label: "Hair length", type: "int" as const, group: "Hair", advanced: true, min: 0, max: 4, step: 1, default: c.hair.length,
+          help: "0 crop · 1 above the ears · 2 jaw · 3 shoulder · 4 long" },
+        { key: "hairVolume", label: "Volume", type: "int" as const, group: "Hair", advanced: true, min: 0, max: 2, step: 1, default: c.hair.volume },
+        { key: "hairFringe", label: "Bangs", type: "enum" as const, group: "Hair", advanced: true, default: c.hair.fringe,
+          options: HAIR_FRINGES.map((v) => ({ value: v, label: title(v) })) },
+        { key: "hairFringeDrop", label: "Bangs length", type: "int" as const, group: "Hair", advanced: true, min: 0, max: 3, step: 1, default: c.hair.fringeDrop },
+        { key: "hairSweep", label: "Sweep", type: "int" as const, group: "Hair", advanced: true, min: -1, max: 1, step: 1, default: c.hair.sweep,
+          help: "-1 left · 0 centre · 1 right" },
+        { key: "hairTop", label: "Crown", type: "enum" as const, group: "Hair", advanced: true, default: c.hair.top,
+          options: HAIR_TOPS.map((v) => ({ value: v, label: title(v) })) },
+        { key: "hairSideLocks", label: "Side locks", type: "int" as const, group: "Hair", advanced: true, min: 0, max: 2, step: 1, default: c.hair.sideLocks },
+        { key: "hairTail", label: "Tail", type: "enum" as const, group: "Hair", advanced: true, default: c.hair.tail,
+          options: HAIR_TAILS.map((v) => ({ value: v, label: title(v) })) },
+        { key: "hairShine", label: "Shine", type: "toggle" as const, group: "Hair", advanced: true, default: c.hair.shine },
+      ] : []),
       choice("eyes", "Eyes", EYE_STYLES, c.face.eyes),
       choice("brow", "Brow", BROW_STYLES, c.face.brow),
       choice("mouth", "Mouth", MOUTH_STYLES, c.face.mouth),
@@ -83,7 +100,7 @@ export const characterSprite: Generator = {
     });
     const rendered = animation.frames.map(frame => renderRiggedFrame(plan, facing, frame, appearanceStyle, {
       muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition, femaleBody: c.femaleBody,
-      chestSize: c.chestSize, gutSize: c.gutSize, buttSize: c.buttSize, hairStyle: c.hairStyle, face: c.face,
+      chestSize: c.chestSize, gutSize: c.gutSize, buttSize: c.buttSize, hair: c.hair, face: c.face,
     }));
     const layers: LayerResult[] = animation.frames.map((frame, i) => ({
       name: `${id}-${String(i + 1).padStart(2, "0")}-${frame.key}`, buffer: rendered[i].buffer,

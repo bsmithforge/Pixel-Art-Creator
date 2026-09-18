@@ -3,10 +3,10 @@ import { STYLE_PRESETS } from "../../style/profile";
 import { defaultParams, resolveSchema } from "../types";
 import { characterSprite } from "./index";
 import { FACINGS } from "./facing";
-import { rigAnimation, RIG_ANIMATION_IDS } from "./rig";
+import { neutralRig, rigAnimation, RIG_ANIMATION_IDS } from "./rig";
 import { expectOneIsland } from "./testUtil";
 import { bodyLayers, bodyPlanFor, maskOf, unionMask } from "./body";
-import { CHARACTER_PRESETS, characterParams, RANGES, resolveCharacter, rollCharacter } from "./character";
+import { CHARACTER_PRESETS, characterParams, HAIR_PRESETS, RANGES, resolveCharacter, rollCharacter } from "./character";
 import { buildSheetAtlas } from "../../../export/spritesheet";
 import { customColorRamp, HAIR_COLORS, SKIN_TONES } from "./appearance";
 
@@ -147,7 +147,8 @@ describe("mannequin generator", () => {
     const seeds = Array.from({ length: 24 }, (_, i) => `cast-${i}`);
     const rolls = seeds.map(rollCharacter);
     expect(new Set(rolls.map(c => JSON.stringify(c))).size).toBe(seeds.length);
-    expect(new Set(rolls.map(c => c.hairStyle)).size).toBeGreaterThan(3);
+    expect(new Set(rolls.map(c => c.hairStyle)).size).toBeGreaterThanOrEqual(6);
+    expect(new Set(rolls.map(c => JSON.stringify(c.hair))).size).toBeGreaterThan(new Set(rolls.map(c => c.hairStyle)).size);
     expect(new Set(rolls.map(c => c.height)).size).toBeGreaterThan(3);
     expect(rollCharacter("cast-1")).toEqual(rollCharacter("cast-1"));
     // Untouched controls follow the seed; a touched one is pinned.
@@ -170,5 +171,42 @@ describe("mannequin generator", () => {
         expectOneIsland(mask, `${seed}/${facing}/${animation}/${frame.key}`);
       }
     }
+  });
+  it("draws every hair preset as one connected mass that obeys its length, bangs and crown", () => {
+    for (const preset of HAIR_PRESETS) for (const facing of FACINGS) for (const seed of ["hair-a", "hair-b"]) {
+      const c = resolveCharacter(seed, { hairStyle: preset.id });
+      const plan = bodyPlanFor(c);
+      const pose = neutralRig(plan, facing);
+      const layers = bodyLayers(plan, facing, pose, c);
+      const tag = `${preset.id}/${facing}/${seed}`;
+      const all = maskOf(plan);
+      for (const layer of layers) unionMask(all, layer.mask);
+      expectOneIsland(all, tag);
+      const hair = layers.find(l => l.name === "hair")?.mask;
+      if (!preset.hair) { expect(hair, tag).toBeUndefined(); continue; }
+      expect(hair, tag).toBeDefined();
+      const ys = [...hair!.data].map((v, i) => v ? Math.floor(i / plan.cellW) : -1).filter(y => y >= 0);
+      expect(Math.min(...ys), `${tag}: inside the cell`).toBeGreaterThanOrEqual(1);
+      const shoulder = pose.shoulderL.y;
+      if (c.hair!.length >= 3) expect(Math.max(...ys), `${tag}: long hair reaches past the shoulders`).toBeGreaterThan(shoulder);
+      else if (c.hair!.tail === "none") expect(Math.max(...ys), `${tag}: short hair stays above the shoulders`).toBeLessThanOrEqual(shoulder + 1);
+      const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
+      if (facing === "front" && c.hair!.fringe !== "none" && c.hair!.fringeDrop > 0) {
+        const forehead = [...Array(plan.cellW).keys()].some(x => hair!.get(x, top + 2));
+        expect(forehead, `${tag}: bangs on the forehead`).toBe(true);
+      }
+      if (c.hair!.top === "spiky") {
+        const aboveCrown = ys.filter(y => y < top - c.hair!.volume).length;
+        expect(aboveCrown, `${tag}: a jagged crown`).toBeGreaterThanOrEqual(8);
+      }
+      // The eyes are never buried: the face layer's pixels stay on skin.
+      const face = layers.find(l => l.name === "face")?.mask;
+      const head = layers.find(l => l.name === "head")!.mask;
+      if (face) for (let i = 0; i < face.data.length; i++) if (face.data[i]) expect(head.data[i], `${tag}: eye on skin`).toBe(1);
+    }
+    // Pinned hair fields sit on top of the preset.
+    expect(resolveCharacter("hair-a", { hairStyle: "bob", hairFringe: "jagged", hairLength: 4 }).hair).toMatchObject({ fringe: "jagged", length: 4, sideLocks: 2 });
+    expect(resolveCharacter("hair-a", { hairStyle: "bald" }).hair).toBeNull();
+    expect(resolveCharacter("hair-a", { hairStyle: "bald", hairTop: "spiky" }).hair).toMatchObject({ top: "spiky" });
   });
 });
