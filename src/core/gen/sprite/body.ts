@@ -108,12 +108,15 @@ export interface BodyRatios {
   armLength?: number;
   /** Shoulder span, ×0.85–1.15. */
   shoulderWidth?: number;
+  /** Head height, ×0.9–1.3; width follows and stays odd so the eyes centre. */
+  headSize?: number;
 }
 
 export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
   const requested = Number.isFinite(ratios.height) ? Math.round(ratios.height) : BODY_PLAN.figureH;
   const figureH = Math.max(MIN_FIGURE_HEIGHT, Math.min(MAX_FIGURE_HEIGHT, requested));
-  const headH = Math.round(figureH / 5);
+  const headH = Math.max(6, Math.round(figureH / 5 * (ratios.headSize ?? 1)));
+  const headW = 2 * Math.floor((headH + 1) / 2) + 1;
   const neckH = 2;
   const legH = Math.round(figureH * 0.4 * (ratios.legLength ?? 1));
   const trunkH = Math.max(10, figureH - headH - neckH - legH);
@@ -129,6 +132,7 @@ export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
     figureH,
     top: BODY_PLAN.soleY - figureH + 1,
     headH,
+    headW,
     neckH,
     trunkH,
     legH: thighH + shinH + 2,
@@ -451,8 +455,17 @@ export function bodyLayers(
 
   // ---- neck + trapezius ----
   const neck = maskOf(plan);
+  // Not a stalk: the neck starts a row INSIDE the jaw (the chin overlaps it)
+  // and widens every row into the trapezius, so the head sits in the
+  // shoulders instead of on a post.
   const neckHalfW = 1 + Math.floor(muscle * 1.25);
-  fillRectMask(neck, pose.neck.x - neckHalfW, pose.neck.y, pose.neck.x + neckHalfW, shoulderC.y);
+  const neckTop = pose.neck.y - 1;
+  const neckRows = Math.max(1, shoulderC.y - neckTop);
+  for (let y = neckTop; y <= shoulderC.y; y++) {
+    const t = (y - neckTop) / neckRows;
+    const half = neckHalfW + Math.round(t * (side ? 1 : 2));
+    fillRectMask(neck, pose.neck.x - half + (side && t > 0.5 ? -1 : 0), y, pose.neck.x + half, y);
+  }
   if (!side) {
     // One broad row below the neck creates the readable trap slope; the
     // clavicle row below it completes the neck → torso → deltoid chain.

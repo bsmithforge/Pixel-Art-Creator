@@ -40,7 +40,7 @@ describe("mannequin generator", () => {
   it("offers only the reduced scope and hides locomotion frame counts for idle/jump", () => {
     expect(Object.keys(defaultParams(characterSprite))).toEqual([
       "skinTone", "hairStyle", "hairColor", "femaleBody", "height", "muscleSize", "muscleDefinition", "chestToGut",
-      "shoulderWidth", "armLength", "legLength", "eyes", "brow", "mouth", "jaw", "facing", "animation", "frames",
+      "shoulderWidth", "headSize", "armLength", "legLength", "eyes", "brow", "mouth", "jaw", "facing", "animation", "frames",
     ]);
     // Basics stay short: everything about build and face is tucked under Advanced.
     const basics = resolveSchema(characterSprite, {}, "s").filter(p => !p.advanced && p.group !== "Animation").map(p => p.key);

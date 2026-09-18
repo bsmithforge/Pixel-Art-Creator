@@ -63,6 +63,8 @@ export interface Character {
   legLength: number;
   /** Multiplier on shoulder span; 1 = 16px on a 40px figure. */
   shoulderWidth: number;
+  /** Multiplier on head height; 1 = 8 rows on a 40px figure (5 heads). */
+  headSize: number;
   face: Face;
 }
 
@@ -74,6 +76,7 @@ export const RANGES = {
   armLength: { min: 0.85, max: 1.15 },
   legLength: { min: 0.85, max: 1.15 },
   shoulderWidth: { min: 0.85, max: 1.15 },
+  headSize: { min: 0.9, max: 1.3 },
 } as const;
 
 const clamp = (v: number, { min, max }: { min: number; max: number }): number => Math.min(max, Math.max(min, v));
@@ -101,6 +104,8 @@ export function rollCharacter(seed: string): Character {
     armLength: roundTo(rng.sub("arms").float(RANGES.armLength.min, RANGES.armLength.max), 0.05),
     legLength: roundTo(rng.sub("legs").float(RANGES.legLength.min, RANGES.legLength.max), 0.05),
     shoulderWidth: roundTo(clamp(rng.sub("shoulders").float(0.9, 1.1) + (female ? -0.05 : 0.03), RANGES.shoulderWidth), 0.05),
+    // Biased above the 5-head reference: 16-bit heroes carry a slightly big head.
+    headSize: roundTo(rng.sub("head").float(1.0, 1.25), 0.05),
     face: {
       eyes: pick(EYE_STYLES, "eyes"),
       brow: pick(BROW_STYLES, "brow"),
@@ -132,6 +137,7 @@ export function resolveCharacter(seed: string, params: GenParams): Character {
     armLength: numeric("armLength"),
     legLength: numeric("legLength"),
     shoulderWidth: numeric("shoulderWidth"),
+    headSize: numeric("headSize"),
     face: {
       eyes: choice("eyes", EYE_STYLES, base.face.eyes),
       brow: choice("brow", BROW_STYLES, base.face.brow),
@@ -148,7 +154,7 @@ export function characterParams(c: Character): GenParams {
     hairCustomColor: c.hairCustomColor, hairStyle: c.hairStyle, femaleBody: c.femaleBody,
     height: c.height, muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition,
     chestToGut: c.chestToGut, armLength: c.armLength, legLength: c.legLength,
-    shoulderWidth: c.shoulderWidth, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
+    shoulderWidth: c.shoulderWidth, headSize: c.headSize, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
   };
 }
 

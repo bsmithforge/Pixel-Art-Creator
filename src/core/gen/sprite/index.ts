@@ -47,6 +47,7 @@ export const characterSprite: Generator = {
       ratio("muscleDefinition", "Muscle definition", "Strength of the placed definition pixels."),
       ratio("chestToGut", "Chest to gut", "0 = belly past the chest, 1 = deep V to the waist."),
       ratio("shoulderWidth", "Shoulder width", "Span the arms hang from."),
+      ratio("headSize", "Head size", "1 = five heads tall; 16-bit heroes sit a little above."),
       ratio("armLength", "Arm length", "1 = wrists level with the crotch."),
       ratio("legLength", "Leg length", "Legs' share of the height; the trunk absorbs the rest."),
       choice("eyes", "Eyes", EYE_STYLES, c.face.eyes),
