@@ -17,7 +17,7 @@ describe("mannequin generator", () => {
       for (const frames of [8, 6, 4]) {
         const params = { facing, animation, frames };
         const a = characterSprite.generate("test", params, style), b = characterSprite.generate("test", params, style);
-        expect([a.width, a.height]).toEqual([32, 48]);
+        expect([a.width, a.height]).toEqual([32, 64]);
         expect(a.layers!.length).toBe(animation === "idle" ? 4 : animation === "jump" ? 6 : frames);
         const signatures = new Set<string>();
         for (let i = 0; i < a.layers!.length; i++) {
@@ -41,7 +41,7 @@ describe("mannequin generator", () => {
     expect(Object.keys(defaultParams(characterSprite))).toEqual([
       "skinTone", "hairStyle", "hairColor", "femaleBody", "chestSize", "gutSize", "buttSize", "height", "muscleSize",
       "muscleDefinition", "shoulderWidth", "headSize", "posture", "armLength", "legLength", "eyes", "brow", "mouth", "jaw",
-      "facing", "animation", "frames",
+      "cellHeight", "facing", "animation", "frames",
     ]);
     // Basics stay short: everything about build and face is tucked under Advanced.
     const basics = resolveSchema(characterSprite, {}, "s").filter(p => !p.advanced && p.group !== "Animation").map(p => p.key);
@@ -122,8 +122,15 @@ describe("mannequin generator", () => {
     expect(spec).toMatchObject({ type: "int", min: 34, max: 44, step: 1, advanced: true });
     const short = characterSprite.generate("s", { animation: "idle", height: 34 }, style);
     const tall = characterSprite.generate("s", { animation: "idle", height: 44 }, style);
-    expect([short.width, short.height]).toEqual([32, 48]);
-    expect([tall.width, tall.height]).toEqual([32, 48]);
+    expect([short.width, short.height]).toEqual([32, 64]);
+    expect([tall.width, tall.height]).toEqual([32, 64]);
+    for (const cellHeight of ["48", "56", "64"]) {
+      const res = characterSprite.generate("s", { animation: "idle", cellHeight }, style);
+      expect(res.height, cellHeight).toBe(Number(cellHeight));
+      // Bottom-anchored: the boots end on the sole row, three above the cell floor.
+      const ys = [...res.composed.data].map((v, i) => v ? Math.floor(i / 32) : -1).filter(y => y >= 0);
+      expect(Math.max(...ys), cellHeight).toBe(Number(cellHeight) - 3);
+    }
     const yBounds = (data: ArrayLike<number>) => {
       const ys = Array.from(data, (pixel, index) => pixel ? Math.floor(index / 32) : -1).filter(y => y >= 0);
       return [Math.min(...ys), Math.max(...ys)];
@@ -223,7 +230,7 @@ describe("mannequin generator", () => {
   });
   it("never clips hair at the cell top, even on airborne frames of the tallest build", () => {
     for (const hairStyle of ["wild", "mohawk", "spiky", "long"]) for (const facing of FACINGS) for (const animation of ["run", "jump"] as const) {
-      const res = characterSprite.generate("tall-hair", { hairStyle, height: 44, headSize: 1.45, hairVolume: 2, animation, facing }, style);
+      const res = characterSprite.generate("tall-hair", { hairStyle, height: 44, headSize: 1.45, hairVolume: 2, animation, facing, cellHeight: "48" }, style);
       for (const frame of res.layers!) {
         const topRow = [...frame.buffer.data].findIndex(Boolean);
         expect(topRow >= 0 ? Math.floor(topRow / 32) : 99, `${hairStyle}/${facing}/${frame.name}`).toBeGreaterThanOrEqual(1);

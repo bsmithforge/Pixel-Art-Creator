@@ -108,8 +108,8 @@ if (flag("dump")) {
 }
 
 // ---- raster the sheet ----
-const cellW = (renderPlan.cellW + 4) * scale;
-const cellH = (renderPlan.cellH + 4) * scale;
+const cellW = (Math.max(...rows.flatMap((r) => r.cells.map((c) => c.w))) + 4) * scale;
+const cellH = (Math.max(...rows.flatMap((r) => r.cells.map((c) => c.h))) + 4) * scale;
 const cols = Math.max(...rows.map((r) => r.cells.length));
 const rowsOut = rows.length * (bones ? 2 : 1);
 const width = cellW * cols;

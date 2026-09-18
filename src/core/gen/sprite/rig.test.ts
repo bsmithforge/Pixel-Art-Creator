@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BODY_JOINTS, BODY_PLAN, MAX_FIGURE_HEIGHT, MIN_FIGURE_HEIGHT,
-  bodyLayers, bodyPlanForHeight, validateBodyPlan,
+  bodyLayers, bodyPlanFor, bodyPlanForHeight, validateBodyPlan,
 } from "./body";
 import { FACINGS } from "./facing";
 import { guidesFor, neutralRig, rigAnimation, RIG_ANIMATION_IDS, solveTwoBone } from "./rig";
@@ -40,7 +40,7 @@ describe("mannequin rig", () => {
     }
   });
   it("derives valid integer rigs throughout the height range", () => {
-    expect(bodyPlanForHeight(BODY_PLAN.figureH)).toEqual({ ...BODY_PLAN, posture: 0.6 });
+    expect(bodyPlanFor({ height: BODY_PLAN.figureH, cellH: 48 })).toEqual({ ...BODY_PLAN, posture: 0.6 });
     expect(bodyPlanForHeight(-100).figureH).toBe(MIN_FIGURE_HEIGHT);
     expect(bodyPlanForHeight(100).figureH).toBe(MAX_FIGURE_HEIGHT);
     for (let height = MIN_FIGURE_HEIGHT; height <= MAX_FIGURE_HEIGHT; height++) {

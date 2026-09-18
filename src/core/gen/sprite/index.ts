@@ -1,6 +1,6 @@
 import { str, type Generator, type LayerResult, type ParamSpec } from "../types";
 import { characterStyle, HAIR_COLORS, SKIN_TONES } from "./appearance";
-import { bodyPlanFor } from "./body";
+import { bodyPlanFor, CELL_HEIGHTS, DEFAULT_CELL_HEIGHT } from "./body";
 import {
   BROW_STYLES, EYE_STYLES, HAIR_FRINGES, HAIR_PRESETS, HAIR_TAILS, HAIR_TOPS, JAW_STYLES, MOUTH_STYLES, RANGES,
   resolveCharacter,
@@ -79,6 +79,9 @@ export const characterSprite: Generator = {
       choice("brow", "Brow", BROW_STYLES, c.face.brow),
       choice("mouth", "Mouth", MOUTH_STYLES, c.face.mouth),
       choice("jaw", "Jaw", JAW_STYLES, c.face.jaw),
+      { key: "cellHeight", label: "Cell height", type: "enum", group: "Export", advanced: true, default: String(DEFAULT_CELL_HEIGHT),
+        options: CELL_HEIGHTS.map((h) => ({ value: String(h), label: `32 × ${h}` })),
+        help: "Rows per frame. Smaller cells squash big hair on airborne frames of tall builds." },
       { key: "facing", label: "Facing", type: "enum", group: "Animation", default: "front",
         options: FACINGS.map(value => ({ value, label: value === "side" ? "Side (faces right)" : value })) },
       { key: "animation", label: "Animation", type: "enum", group: "Animation",
@@ -97,7 +100,7 @@ export const characterSprite: Generator = {
     const id = RIG_ANIMATION_IDS.includes(requested) ? requested : "walk";
     const count = Number(params.frames);
     const c = resolveCharacter(seed, params);
-    const plan = bodyPlanFor(c);
+    const plan = bodyPlanFor({ ...c, cellH: Number(params.cellHeight) });
     const animation = rigAnimation(plan, facing, id, count === 4 || count === 6 ? count : 8);
     const appearanceStyle = characterStyle(style, {
       skinTone: c.skinTone, skinCustomColor: c.skinCustomColor, hairColor: c.hairColor, hairCustomColor: c.hairCustomColor,

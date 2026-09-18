@@ -173,9 +173,7 @@ export function rollCharacter(seed: string): Character {
     hairCustomColor: "#5a3b32",
     ...rollHair(rng),
     femaleBody: female,
-    // Rolled heights leave room in the 48-row cell for a big head, hair and
-    // an airborne frame; the top of the range stays available as a pin.
-    height: rng.sub("height").int(RANGES.height.min, 41),
+    height: rng.sub("height").int(RANGES.height.min, RANGES.height.max),
     muscleSize: roundTo(muscle, 0.05),
     muscleDefinition: roundTo(rng.sub("definition").float(0.2, 1), 0.05),
     chestSize: roundTo(clamp(rng.sub("chest").float(0.3, 0.8) + (female ? 0.15 : 0) + (muscle - 0.5) * 0.2, RANGES.chestSize), 0.05),

@@ -115,7 +115,12 @@ export interface BodyRatios {
   headSize?: number;
   /** 0 slouch (head forward and down, chest back) … 1 proud (chest out, head back). */
   posture?: number;
+  /** Export cell height; the figure is bottom-anchored with three rows under the sole. */
+  cellH?: number;
 }
+
+export const CELL_HEIGHTS = [48, 56, 64] as const;
+export const DEFAULT_CELL_HEIGHT = 64;
 
 export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
   const requested = Number.isFinite(ratios.height) ? Math.round(ratios.height) : BODY_PLAN.figureH;
@@ -135,10 +140,14 @@ export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
   const upperArmH = Math.floor(armTotal / 2);
   const forearmH = armTotal - upperArmH;
   const shoulderW = 2 * Math.round(BODY_PLAN.shoulderW * (ratios.shoulderWidth ?? 1) / 2);
+  const cellH = CELL_HEIGHTS.includes(ratios.cellH as 48) ? (ratios.cellH as number) : DEFAULT_CELL_HEIGHT;
+  const soleY = cellH - 3;
   return {
     ...BODY_PLAN,
+    cellH,
+    soleY,
     figureH,
-    top: BODY_PLAN.soleY - figureH + 1,
+    top: soleY - figureH + 1,
     headH,
     headW,
     neckH,
