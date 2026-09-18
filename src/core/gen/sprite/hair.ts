@@ -45,9 +45,17 @@ export function hairLayers(
   const set = (x: number, y: number): void => { if (y >= 1) mask.set(x, y, 1); };
   const hline = (x0: number, x1: number, y: number): void => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) set(x, y); };
 
+  // Rows available above the skull in THIS frame (row 0 stays clear). When an
+  // airborne frame lifts a tall figure into the cell top, the crown compresses
+  // to fit instead of being clipped — a squashed crown reads; a beheaded one
+  // does not.
+  const room = Math.max(0, top - 1);
+  const crownNeed = hair.top === "spiky" || hair.top === "crest" ? 3 : hair.top === "round" ? 1 : 0;
+  const vol = Math.min(hair.volume, Math.max(0, room - crownNeed)) as 0 | 1 | 2;
+  const crownRoom = Math.max(0, room - vol);
+
   // 1. Mass: the skull from the crown to the hairline, stood off by `volume`
   //    on top and (profile/back) behind, down the back of the skull to the nape.
-  const vol = hair.volume;
   for (let row = 0; row < hairline; row++) {
     const extra = row === 0 ? vol : Math.min(vol, 1);
     hline(rowLeft(row) - extra, right(row) + extra, top + row);
@@ -139,11 +147,12 @@ export function hairLayers(
 
   // 4. Crown: round, spiky tufts around the outline, or a crest.
   const crownTop = top - vol;
-  if (hair.top === "round") hline(rowLeft(0) + 1, right(0) - 1, crownTop - 1);
+  if (hair.top === "round" && crownRoom >= 1) hline(rowLeft(0) + 1, right(0) - 1, crownTop - 1);
   if (hair.top === "crest") {
     // A three-wide ridge standing three pixels proud, forehead to nape.
-    if (side) fillRectMask(mask, rowLeft(0) - 1, Math.max(1, crownTop - 3), right(0) + 1, crownTop);
-    else fillRectMask(mask, centreX - 1, Math.max(1, crownTop - 3), centreX + 1, crownTop);
+    const rise = Math.min(3, crownRoom);
+    if (side) fillRectMask(mask, rowLeft(0) - 1, crownTop - rise, right(0) + 1, crownTop);
+    else fillRectMask(mask, centreX - 1, crownTop - rise, centreX + 1, crownTop);
   }
   if (hair.top === "spiky") {
     // A rippled mass, not antennae: the crown rises two rows everywhere and
@@ -154,7 +163,7 @@ export function hairLayers(
     const r = right(0) + vol;
     for (let x = l - 1; x <= r + 1; x++) {
       const phase = ((x - l) % 4 + 4) % 4;
-      const height = x === l - 1 || x === r + 1 ? 1 : [2, 3, 3, 2][phase];
+      const height = Math.min(crownRoom, x === l - 1 || x === r + 1 ? 1 : [2, 3, 3, 2][phase]);
       for (let i = 1; i <= height; i++) set(x - (side && i > 1 ? 1 : 0), crownTop - i);
     }
     const v = Math.min(vol, 1);

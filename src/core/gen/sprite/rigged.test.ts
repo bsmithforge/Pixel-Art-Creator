@@ -209,4 +209,25 @@ describe("mannequin generator", () => {
     expect(resolveCharacter("hair-a", { hairStyle: "bald" }).hair).toBeNull();
     expect(resolveCharacter("hair-a", { hairStyle: "bald", hairTop: "spiky" }).hair).toMatchObject({ top: "spiky" });
   });
+  it("renders a pinned hair preset even when the UI merges every schema default into the params", () => {
+    const seed = "gilded-wolf-21";
+    const plain = characterSprite.generate(seed, { animation: "idle" }, style);
+    for (const hairStyle of ["bob", "spiky", "bald"]) {
+      // Exactly what Workbench does: defaults resolved against the pinned params, then the pins.
+      const merged = { ...defaultParams(characterSprite, { hairStyle }, seed), hairStyle, animation: "idle" };
+      const viaUi = characterSprite.generate(seed, merged, style);
+      const direct = characterSprite.generate(seed, { hairStyle, animation: "idle" }, style);
+      expect(viaUi.composed.data, hairStyle).toEqual(direct.composed.data);
+      if (hairStyle !== resolveCharacter(seed, {}).hairStyle) expect(viaUi.composed.data, hairStyle).not.toEqual(plain.composed.data);
+    }
+  });
+  it("never clips hair at the cell top, even on airborne frames of the tallest build", () => {
+    for (const hairStyle of ["wild", "mohawk", "spiky", "long"]) for (const facing of FACINGS) for (const animation of ["run", "jump"] as const) {
+      const res = characterSprite.generate("tall-hair", { hairStyle, height: 44, headSize: 1.45, hairVolume: 2, animation, facing }, style);
+      for (const frame of res.layers!) {
+        const topRow = [...frame.buffer.data].findIndex(Boolean);
+        expect(topRow >= 0 ? Math.floor(topRow / 32) : 99, `${hairStyle}/${facing}/${frame.name}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
 });

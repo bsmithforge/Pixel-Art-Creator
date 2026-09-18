@@ -3,7 +3,7 @@ import { characterStyle, HAIR_COLORS, SKIN_TONES } from "./appearance";
 import { bodyPlanFor } from "./body";
 import {
   BROW_STYLES, EYE_STYLES, HAIR_FRINGES, HAIR_PRESETS, HAIR_TAILS, HAIR_TOPS, JAW_STYLES, MOUTH_STYLES, RANGES,
-  resolveCharacter, rollCharacter,
+  resolveCharacter,
 } from "./character";
 import { FACINGS, type Facing } from "./facing";
 import { guidesFor, rigAnimation, RIG_ANIMATION_IDS, type RigAnimationId } from "./rig";
@@ -13,10 +13,14 @@ const title = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 export const characterSprite: Generator = {
   id: "character-sprite", name: "Character Sprite", category: "sprite",
-  // Defaults come from the seed's roll, so an untouched control follows the
-  // seed and a touched one is a pinned override the recipe records.
+  // Defaults come from the RESOLVED character (the seed's roll with the
+  // params already pinned on top), so an untouched control follows the seed
+  // and dependent controls follow a pinned choice — picking a hair preset
+  // makes every hair field default to that preset, not to the seed's hair.
+  // The UI merges every default into the params it renders with, so
+  // defaults must never disagree with what the generator would resolve.
   schema: (params, seed): ParamSpec[] => {
-    const c = rollCharacter(seed);
+    const c = resolveCharacter(seed, params);
     const ratio = (key: keyof typeof RANGES, label: string, help: string, step = 0.05): ParamSpec => ({
       key, label, type: "float", group: "Build", advanced: true, help,
       min: RANGES[key].min, max: RANGES[key].max, step, default: c[key],
