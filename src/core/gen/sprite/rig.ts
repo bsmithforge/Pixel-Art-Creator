@@ -63,8 +63,11 @@ export function solveTwoBone(origin: Vec, target: Vec, l1: number, l2: number, b
 }
 
 export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyPose {
-  const p = (x: number, y: number, z = 0): Point3 => ({ x: Math.round(x), y: Math.round(y), z });
   const cx = plan.centerX;
+  // Round x AWAY from the centre line so a left joint and its mirror land on
+  // mirrored pixels (Math.round alone sends 12.5 → 13 but 19.5 → 20).
+  const roundX = (x: number): number => cx + Math.sign(x - cx) * Math.round(Math.abs(x - cx));
+  const p = (x: number, y: number, z = 0): Point3 => ({ x: roundX(x), y: Math.round(y), z });
   const shoulderY = plan.top + plan.headH + plan.neckH;
   const hipY = shoulderY + plan.trunkH - 1;
   const ankleY = plan.soleY - 2;
@@ -79,8 +82,10 @@ export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyP
     feet: { L: spec.legL.foot ?? "plant", R: spec.legR.foot ?? "plant" },
     reachErrors: [],
   } as unknown as BodyPose;
-  const hipSpan = Math.max(2, Math.floor(plan.hipW / 4));
-  const shoulderSpan = Math.floor((plan.shoulderW - 1) / 2);
+  // Thighs are 5px wide and touch at the crotch; ±3 keeps a 1px gap below it.
+  const hipSpan = Math.max(2, Math.floor((plan.hipW - 5) / 2));
+  // Arms hang from the ends of the shoulder line, one pixel clear of the waist.
+  const shoulderSpan = Math.floor(plan.shoulderW / 2);
   for (const side of ["L", "R"] as const) {
     // Front/back: L is screen-left and "outward" points away from the centre
     // line. Side view: L is the near side, the far limb sits 1px behind so the

@@ -110,6 +110,12 @@ export interface RasterLayer {
   depth: number;
   form: Form;
   mask: PixelBuffer;
+  /**
+   * Pixels of THIS part drawn one shade darker: placed definition (a knee, a
+   * pec line, a navel). Kept inside the part so the contact pass does not
+   * treat them as a nearer object and halo them.
+   */
+  shade?: PixelBuffer;
 }
 
 export function maskOf(plan: BodyPlan): PixelBuffer {
@@ -214,104 +220,176 @@ export function fillTaperedMassMask(
   }
 }
 
-/** Naked mannequin: limbs, extremities, torso, neck, cranium/jaw and eyes. */
+/**
+ * The naked hero, drawn the way a 16-bit action-game sprite is built rather
+ * than as tubes on a box. Every mass below is a silhouette landmark an
+ * artist places on purpose: trapezius sloping from neck to shoulder, deltoid
+ * caps, a chest that tapers to a waist and flares to the pelvis, thighs that
+ * touch at the crotch and separate below it, a calf bulge, boots with a heel,
+ * fists, and a jaw under a hair mass. Muscle definition at this size is a
+ * few placed dark pixels (pecs, navel, knees), never gradients.
+ */
 export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): RasterLayer[] {
   const layers: RasterLayer[] = [];
-  const limbRadius = (plan.armThick - 1) / 2;
-  const legRadius = (plan.legThick - 1) / 2;
-
-  const addLimb = (
-    side: "L" | "R",
-    kind: "arm" | "leg",
-    points: [BodyJoint, BodyJoint, BodyJoint],
-    radius: number,
-  ): void => {
-    const mask = maskOf(plan);
-    const [a, b, c] = points.map((j) => pose[j]) as [Point3, Point3, Point3];
-    // Shoulder/thigh mass tapers into the joint; calves taper into ankles.
-    // Uniform tubes made every joint look like a kink in a hose.
-    const jointRadius = kind === "arm" ? 0.85 : 1.05;
-    fillTaperedCapsuleMask(mask, a, b, radius, jointRadius);
-    const calf = { x: b.x + (c.x - b.x) * 0.35, y: b.y + (c.y - b.y) * 0.35, z: b.z };
-    fillTaperedCapsuleMask(mask, b, calf, jointRadius, kind === "leg" ? 1.4 : 1);
-    fillTaperedCapsuleMask(mask, calf, c, kind === "leg" ? 1.4 : 1, 0.7);
-    const z = Math.round((a.z + b.z + c.z) / 3);
-    const base = kind === "arm" ? (z < 0 ? 16 : 46) : 20 + z;
-    // Near limbs a touch lighter than the trunk, far limbs clearly darker: in
-    // profile the near arm hangs over the trunk and only tone separates them.
-    layers.push({ name: `${kind}-${side}`, role: "skin", tone: z < 0 ? 0.42 : kind === "arm" ? 0.7 : 0.62, depth: base, form: "cylinder", mask });
-    const tip = maskOf(plan);
-    if (kind === "arm") {
-      fillRectMask(tip, c.x, c.y, c.x + (facing === "side" ? 1 : side === "L" ? -1 : 1), c.y + 1);
-    } else {
-      const attitude = pose.feet[side];
-      const grounded = !["lift", "sole"].includes(attitude);
-      const bottom = grounded ? plan.soleY : c.y + 2;
-      if (facing === "side") {
-        // Four heel→toe columns; rotate one row around the contact pixel.
-        for (let dx = -1; dx <= 2; dx++) {
-          const y = bottom - (attitude === "heel" && dx > 0 ? 1 : attitude === "toe" && dx < 1 ? 1 : 0);
-          fillRectMask(tip, c.x + dx, Math.min(c.y, y - 1), c.x + dx, y);
-        }
-      } else {
-        fillRectMask(tip, c.x - 1, Math.min(c.y, bottom - 1), c.x + 1, bottom);
-      }
-    }
-    layers.push({ name: `${kind === "arm" ? "hand" : "foot"}-${side}`, role: "skin",
-      tone: kind === "leg" && pose.feet[side] === "sole" ? 0.3 : z < 0 ? 0.46 : 0.62,
-      depth: base + 1, form: "flat", mask: tip });
+  const side = facing === "side";
+  const cx = plan.centerX;
+  const add = (name: string, role: Role, tone: number, depth: number, form: Form, mask: PixelBuffer): void => {
+    layers.push({ name, role, tone, depth, form, mask });
   };
+  const nearTone = 0.64;
+  const farTone = 0.42;
 
-  addLimb("L", "leg", ["hipL", "kneeL", "footL"], legRadius);
-  addLimb("R", "leg", ["hipR", "kneeR", "footR"], legRadius);
-  addLimb("L", "arm", ["shoulderL", "elbowL", "handL"], limbRadius);
-  addLimb("R", "arm", ["shoulderR", "elbowR", "handR"], limbRadius);
+  // ---- legs: thigh → knee → calf → ankle, then a boot ----
+  for (const sideId of ["L", "R"] as const) {
+    const hip = pose[`hip${sideId}`];
+    const knee = pose[`knee${sideId}`];
+    const ankle = pose[`foot${sideId}`];
+    const z = ankle.z;
+    const mask = maskOf(plan);
+    fillTaperedCapsuleMask(mask, hip, knee, 2.4, 1.7);
+    const calf = lerp(knee, ankle, 0.4);
+    fillTaperedCapsuleMask(mask, knee, calf, 1.7, 2.0);
+    fillTaperedCapsuleMask(mask, calf, ankle, 2.0, 1.2);
+    add(`leg-${sideId}`, "skin", z < 0 ? farTone : 0.6, 20 + z, "cylinder", mask);
 
-  const torso = maskOf(plan);
-  const shoulderCenter = midpoint(pose.shoulderL, pose.shoulderR);
-  const hipCenter = midpoint(pose.hipL, pose.hipR);
-  const widths = projectedWidths(plan, facing);
-  const rib = { ...shoulderCenter, y: shoulderCenter.y + 3 };
-  const waist = { x: Math.round((shoulderCenter.x + hipCenter.x) / 2), y: hipCenter.y - 3, z: 0 };
-  // Sloping shoulders, rib cage, waist and pelvis are separate silhouette landmarks.
-  // The top row spans shoulder to shoulder (it is what the arms hang from); the
-  // trunk below is narrower so the arms sit beside it.
-  const span = facing === "side" ? widths.shoulder : plan.shoulderW - 2;
-  fillTaperedMassMask(torso, { ...shoulderCenter, y: shoulderCenter.y - 1 }, shoulderCenter, span - 2, span);
-  fillTaperedMassMask(torso, shoulderCenter, rib, widths.shoulder, widths.shoulder);
-  fillTaperedMassMask(torso, rib, waist, widths.shoulder, widths.hip - 2);
-  fillTaperedMassMask(torso, waist, hipCenter, widths.hip - 2, widths.hip);
-  layers.push({ name: "torso", role: "skin", tone: 0.62, depth: 30, form: "cylinder", mask: torso });
+    const boot = maskOf(plan);
+    const attitude = pose.feet[sideId];
+    const grounded = !["lift", "sole"].includes(attitude);
+    const top = grounded ? plan.soleY - 2 : ankle.y;
+    const bottom = top + 2;
+    if (side) {
+      // Heel two columns behind the ankle, toe three ahead: a boot, not a dot.
+      fillRectMask(boot, ankle.x - 2, top, ankle.x + 3, bottom);
+      if (attitude === "heel") { boot.set(ankle.x + 2, bottom, 0); boot.set(ankle.x + 3, bottom, 0); } // toe raised
+      if (attitude === "toe") { boot.set(ankle.x - 2, bottom, 0); boot.set(ankle.x - 1, bottom, 0); } // heel raised
+      if (attitude === "lift") { boot.set(ankle.x - 2, bottom, 0); boot.set(ankle.x + 3, top, 0); } // hangs toe-down
+    } else {
+      const outward = sideId === "L" ? -1 : 1;
+      // Boot is wider than the ankle and sits a pixel further out than in.
+      fillRectMask(boot, ankle.x - 2 + (outward < 0 ? -1 : 0), top, ankle.x + 2 + (outward > 0 ? 1 : 0), bottom);
+    }
+    add(`foot-${sideId}`, "skin", attitude === "sole" ? 0.3 : z < 0 ? 0.4 : 0.5, 21 + z, "flat", boot);
+  }
 
+  // ---- trunk: explicit row widths from shoulders to pelvis ----
+  const shoulderC = midpoint(pose.shoulderL, pose.shoulderR);
+  const hipC = midpoint(pose.hipL, pose.hipR);
+  const trunk = maskOf(plan);
+  const rowsN = hipC.y - shoulderC.y + 1;
+  // Landmarks as fractions of trunk height: chest to 0.3, waist at 0.65, pelvis at 1.
+  const frontWidths = (t: number): number => {
+    if (t < 0.08) return plan.shoulderW - 6;          // under the trapezius; deltoids widen it
+    if (t < 0.32) return plan.shoulderW - 2;          // chest / lats
+    if (t < 0.65) return Math.round(plan.shoulderW - 2 - (t - 0.32) / 0.33 * (plan.shoulderW - 2 - (plan.hipW - 2)));
+    return Math.round(plan.hipW - 2 + (t - 0.65) / 0.35 * 2);   // pelvis flare
+  };
+  const sideWidths = (t: number): number => (t < 0.32 ? 9 : t < 0.65 ? 8 : 9);
+  for (let i = 0; i < rowsN; i++) {
+    const t = rowsN === 1 ? 0 : i / (rowsN - 1);
+    const y = shoulderC.y + i;
+    const x = Math.round(shoulderC.x + (hipC.x - shoulderC.x) * t);
+    const w = side ? sideWidths(t) : frontWidths(t);
+    // Profile S-curve: chest carried forward, seat carried back.
+    const shift = side ? (t < 0.32 ? 1 : t > 0.7 ? -1 : 0) : 0;
+    const left = x + shift - Math.floor((w - 1) / 2);
+    for (let k = 0; k < w; k++) trunk.set(left + k, y, 1);
+  }
+  add("torso", "skin", 0.62, 30, "cylinder", trunk);
+
+  // ---- neck + trapezius ----
   const neck = maskOf(plan);
-  const neckHalf = 1;
-  fillRectMask(
-    neck,
-    pose.neck.x - neckHalf,
-    Math.min(pose.neck.y, shoulderCenter.y, pose.head.y + Math.floor(plan.headH / 2)),
-    pose.neck.x + neckHalf,
-    Math.max(pose.neck.y, shoulderCenter.y),
-  );
-  layers.push({ name: "neck", role: "skin", tone: 0.62, depth: 36, form: "cylinder", mask: neck });
+  fillRectMask(neck, pose.neck.x - 1, pose.neck.y, pose.neck.x + 1, shoulderC.y);
+  if (!side) {
+    // Traps slope from the neck out to the shoulder line one row above it.
+    fillRectMask(neck, pose.neck.x - 3, shoulderC.y - 1, pose.neck.x + 3, shoulderC.y - 1);
+  }
+  add("neck", "skin", 0.6, 36, "cylinder", neck);
 
+  // ---- arms: deltoid cap → upper arm → elbow → forearm → fist ----
+  for (const sideId of ["L", "R"] as const) {
+    const shoulder = pose[`shoulder${sideId}`];
+    const elbow = pose[`elbow${sideId}`];
+    const hand = pose[`hand${sideId}`];
+    const z = hand.z;
+    const mask = maskOf(plan);
+    // Deltoid sits ON the shoulder row, never above it (that reads as armour).
+    fillEllipseMask(mask, shoulder.x, shoulder.y + 1.3, 1.6, 1.3);
+    // The bicep starts a pixel under the joint so its end cap cannot rise
+    // above the shoulder line and square it off.
+    fillTaperedCapsuleMask(mask, lerp(shoulder, elbow, 0.2), elbow, 1.45, 1.15);
+    fillTaperedCapsuleMask(mask, elbow, lerp(elbow, hand, 0.45), 1.15, 1.3); // forearm bulge
+    fillTaperedCapsuleMask(mask, lerp(elbow, hand, 0.45), hand, 1.3, 0.9);
+    add(`arm-${sideId}`, "skin", z < 0 ? farTone : nearTone, z < 0 ? 16 : 46, "cylinder", mask);
+    const fist = maskOf(plan);
+    fillRectMask(fist, hand.x - 1, hand.y, hand.x + 1, hand.y + 2);
+    add(`hand-${sideId}`, "skin", z < 0 ? 0.4 : 0.56, z < 0 ? 17 : 47, "flat", fist);
+  }
+
+  // ---- head: cranium, jaw, hair mass, eyes ----
   const head = maskOf(plan);
-  const headY = headRasterCenterY(plan, pose);
   const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
-  // A compact skull with temples and a narrowing jaw. No bulbous cranium or beak.
-  const rows = facing === "side" ? [4, 6, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 7, 7, 5];
+  // Widest at the eye line, jaw narrowing to a square chin; profile carries the
+  // face forward on the lower rows.
+  const rows = side ? [5, 7, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 8, 7, 5];
   rows.forEach((width, row) => {
-    const cx = pose.head.x + (facing === "side" && row >= 3 ? 1 : 0);
-    fillRectMask(head, cx - Math.floor(width / 2), top + row, cx + Math.ceil(width / 2) - 1, top + row);
+    const hx = pose.head.x + (side && row >= 3 ? 1 : 0);
+    fillRectMask(head, hx - Math.floor((width - 1) / 2), top + row, hx - Math.floor((width - 1) / 2) + width - 1, top + row);
   });
-  layers.push({ name: "head", role: "skin", tone: 0.62, depth: 60, form: "sphere", mask: head });
+  add("head", "skin", 0.62, 60, "sphere", head);
+
+  const hair = maskOf(plan);
+  if (side) {
+    // Swept back: covers the crown and the back two-thirds of the skull.
+    for (let row = 0; row < 5; row++) {
+      const w = rows[row];
+      const hx = pose.head.x + (row >= 3 ? 1 : 0);
+      const left = hx - Math.floor((w - 1) / 2) - (row >= 1 && row <= 3 ? 1 : 0);
+      const right = row < 2 ? left + w : left + Math.ceil(w * 0.55);
+      fillRectMask(hair, left, top + row, right, top + row);
+    }
+  } else {
+    for (let row = 0; row < 4; row++) {
+      const w = rows[row] + (row >= 1 && row <= 2 ? 2 : 0);
+      const left = pose.head.x - Math.floor((w - 1) / 2);
+      fillRectMask(hair, left, top + row, left + w - 1, top + row);
+    }
+    // Temples down to the eye line; the whole back of the head from behind.
+    if (facing === "back") fillRectMask(hair, pose.head.x - 4, top + 4, pose.head.x + 4, top + 5);
+    else { fillRectMask(hair, pose.head.x - 5, top + 3, pose.head.x - 4, top + 5); fillRectMask(hair, pose.head.x + 4, top + 3, pose.head.x + 5, top + 5); }
+  }
+  add("hair", "hair", 0.6, 64, "sphere", hair);
+
   if (facing !== "back") {
     const eyes = maskOf(plan);
-    const y = Math.round(headY);
+    const y = top + 4;
     if (facing === "front") { eyes.set(pose.head.x - 2, y, 1); eyes.set(pose.head.x + 2, y, 1); }
     else eyes.set(pose.head.x + 3, y, 1);
-    layers.push({ name: "eyes", role: "ink", tone: 0, depth: 66, form: "flat", mask: eyes });
+    add("eyes", "ink", 0, 66, "flat", eyes);
   }
+
+  // ---- placed definition: a few dark pixels on the part itself, never gradients ----
+  const trunkShade = maskOf(plan);
+  if (facing === "front") {
+    const pecY = shoulderC.y + 4;
+    fillRectMask(trunkShade, cx - 4, pecY, cx - 2, pecY);
+    fillRectMask(trunkShade, cx + 2, pecY, cx + 4, pecY);
+    trunkShade.set(cx, hipC.y - 3, 1);                      // navel
+  } else if (facing === "back") {
+    fillRectMask(trunkShade, cx, shoulderC.y + 3, cx, hipC.y - 3);   // spine
+  }
+  layers.find((l) => l.name === "torso")!.shade = trunkShade;
+  for (const sideId of ["L", "R"] as const) {
+    const knee = pose[`knee${sideId}`];
+    const kneeShade = maskOf(plan);
+    kneeShade.set(knee.x + (side ? 1 : sideId === "L" ? -1 : 1), knee.y, 1);
+    layers.find((l) => l.name === `leg-${sideId}`)!.shade = kneeShade;
+  }
+
   return layers.sort((a, b) => a.depth - b.depth);
+}
+
+function lerp(a: Point3, b: Point3, t: number): Point3 {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z };
 }
 
 export function midpoint(a: Point3, b: Point3): Point3 {

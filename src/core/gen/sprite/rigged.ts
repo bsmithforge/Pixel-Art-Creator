@@ -57,10 +57,12 @@ function rasterLayer(
   const rampName = style.roles[layer.role];
   const ramp = rampIndex.get(rampName) ?? rampIndex.get(style.roles[layer.role])!;
   const form = FORM_IDS[layer.form];
+  const step = 0.22;
   for (let y = 0; y < layer.mask.height; y++) {
     for (let x = 0; x < layer.mask.width; x++) {
       if (layer.mask.get(x, y) === 0) continue;
-      out.set(x, y, ramp, layer.tone, layer.depth, partId, form);
+      const tone = layer.shade?.get(x, y) ? Math.max(0, layer.tone - step) : layer.tone;
+      out.set(x, y, ramp, tone, layer.depth, partId, form);
     }
   }
   return out;

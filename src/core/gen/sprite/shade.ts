@@ -87,11 +87,15 @@ export function formShade(buf: MaterialBuffer, tier: TierSpec, light: Light, for
       for (const [x0, x1] of runsInRow(buf, y)) {
         const w = x1 - x0 + 1;
         if (w < tier.minFormWidth) continue;
+        // Bands of FIXED width hugging the silhouette. Proportional bands on a
+        // part whose rows change width (a tapering trunk) zigzag row to row
+        // and read as ribs; fixed bands follow the edge like an artist's.
+        const lit = w >= 7 ? 2 : 1;
+        const dark = w >= 9 ? 3 : w >= 5 ? 2 : 1;
         for (let x = x0; x <= x1; x++) {
-          // u runs 0 at the lit edge → 1 at the shadow edge.
-          const across = (x - x0) / (w - 1);
-          const u = light.x < 0 ? across : 1 - across;
-          const delta = u < 0.25 ? 1 : u < 0.68 ? 0 : -1;
+          const fromLit = light.x < 0 ? x - x0 : x1 - x;
+          const fromDark = w - 1 - fromLit;
+          const delta = fromLit < lit ? 1 : fromDark < dark ? -1 : 0;
           const i = buf.idx(x, y);
           buf.tone[i] = clamp01(buf.tone[i] + delta * step);
         }
