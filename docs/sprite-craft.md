@@ -1,210 +1,195 @@
-# Sprite craft: evidence, rules, and implementation contracts
+# Sprite craft v4: a mannequin whose poses read
 
-This is the evidence log for the procedural character generator. It is not a
-general pixel-art tutorial and it is not a claim that every current sprite is
-finished art. Every numeric rule is tagged with its provenance:
+The live generator has one original, procedural 32×48 body, three facings
+(front, side facing right, back), and idle/walk/run/jump. Clothing, hair,
+weapons, overhead, chibi and combat animations are deferred. The seed remains
+part of the recipe contract but does not vary this mannequin.
 
-- **Published** — stated by the cited author or organization.
-- **Observed** — structure inspected in an openly licensed project; no pixels,
-  palettes, coordinates, or frame art copied.
-- **Inference** — a project-specific number chosen from the target cell size,
-  then guarded by tests and visual QA.
-- **Implemented** — the current code contract, whether or not it is final art.
-
-## Independence and source policy
-
-LPC and LPC Revised are compatibility/research references only. This project
-does not trace their sprites, copy their coordinate tables, reuse their
-palettes, or ship their assets. We use the same kind of facts one can learn by
-studying any rigged sprite system: animation names, semantic joint categories,
-layer-order problems, and the fact that some weapons need specialized action
-geometry. All actual proportions, masks, garment recipes, joint coordinates,
-and weapon shapes here are original code.
-
-The cross-game measurement survey requested in `sprite-research-brief.md` Q1 is
-not complete. No unverified measurements from proprietary game sprites are
-presented as evidence here.
+**Provenance:** Published means a tutorial's qualitative animation principle;
+Plan reference means a source named in the supplied September 16 design research,
+not a claim that we independently inspected its GIFs. Inference means our chosen
+pixel coordinates or timing. Implemented means enforced in this repository.
+Do not confuse project-specific thresholds with measurements from other games.
+No tutorial pixels, coordinate tables, palettes or sprite assets are copied.
 
 ## Source ledger
 
-| Source | What it supports | Evidence used |
-|---|---|---|
-| [Universal LPC generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator) | Standard action vocabulary; separate layer/z-order data; oversized weapon frames exist because ordinary cells are sometimes insufficient | Observed structure only |
-| [LPC Revised](https://github.com/ElizaWy/LPC/) and [OpenGameArt entry](https://opengameart.org/content/lpc-revised-character-basics) | Named landmark masks for shoulders, elbows, wrists, chest, waist, hips, knees, ankles and centerline; dynamic bodies force clothing redraws | Observed semantics only |
-| [Slynyrd Pixelblog 50](https://www.slynyrd.com/blog/2024/5/24/pixelblog-50-human-walk-cycle) | Contact/down/passing/up walk vocabulary; contact is low, passing is tall; deliberately authored triangle-like bob instead of sine sampling | Published |
-| [Slynyrd Pixelblog 56](https://www.slynyrd.com/blog/2025/5/23/pixelblog-56-top-down-character-attack-animation) | Six-frame melee phase model; sword timing `100,50,50,50,100,50 ms`; smears only during forward strike; unsmeared follow-through; spear has longer anticipation/follow-through and a different idle grip | Published |
-| [Texas Parks & Wildlife archery sequence](https://tpwd.texas.gov/education/hunter-education/online-course/primitive-hunting/how-to-shoot-a-bow) | Left bow arm extends toward target, right hand draws to a repeatable face anchor, bow arm remains pointed at target through release/follow-through | Published |
-| [Quality Diversity: A New Frontier for Evolutionary Computation](https://www.frontiersin.org/journals/robotics-and-ai/articles/10.3389/frobt.2016.00040/full) | A future deterministic search can retain the best candidate in each explicit behavior niche instead of optimizing all designs toward one look | Published; not yet implemented |
+| Source | Use and provenance |
+|---|---|
+| [Slynyrd Pixelblog 50](https://www.slynyrd.com/blog/2024/5/24/pixelblog-50-human-walk-cycle) | Plan reference: eight-frame side walk, named keys and authored bob |
+| [Slynyrd Pixelblog 55](https://www.slynyrd.com/blog/2025/3/24/pixelblog-55-top-down-character-animation) | Plan reference: dummy-first top-down idle/run, consistent proportions between views |
+| [Slynyrd Pixelblog 58](https://www.slynyrd.com/blog/2025/10/2/pixelblog-58-top-down-character-animation-part-3) | Published: develop the dummy before equipment; six-frame run at 100 ms; inspect motion for distracting pixels |
+| [Slynyrd Pixelblog 22](https://www.slynyrd.com/blog/2019/10/21/pixelblog-22-top-down-character-sprites) | Plan reference: economical small top-down walk/run examples |
+| [Slynyrd Pixelblog 8](https://www.slynyrd.com/blog/2018/8/19/pixelblog-8-intro-to-animation) | Plan reference: frame reduction and retiming |
+| [Slynyrd Pixelblog 25](https://www.slynyrd.com/blog/2020/1/23/pixelblog-25-motion-cycles) | Plan reference: stylized motion-cycle vocabulary |
+| [Pedro Medeiros / saint11 tutorials](https://saint11.art/blog/pixel-art-tutorials/) | Plan reference: walk, run, idle, jump, top-down walk and run; exaggerated silhouettes at low resolution |
+| [finalbossblues Walk Cycles 1](https://finalbossblues.com/walk-cycles-p1/) | Plan reference: avoid step/idle/step; build the lift/plant/push cycle |
+| [finalbossblues Walk Cycles 2](https://finalbossblues.com/walk-cycles-part-2/) | Plan reference: front-view lift, overlap and ground contact |
+| [finalbossblues Walk Cycles 3](https://finalbossblues.com/walk-cycles-part-3/) | Published: author one leg's path then offset the second; forward elbows bend, backward swing is straighter; running keeps elbows bent |
+| [Manning Krull: Walking](https://web.archive.org/web/20111229192117/http://www.manningkrull.com:80/pixel_art/tutorials/walking.asp) | Plan reference, archived original: flat ground path and lifted return path; separate side limbs by a pixel |
+| [AnimSchool: contact pose / run studies](https://blog.animschool.edu/tag/contact-pose/) | Plan reference: run flight, fall, contact, recovery vocabulary |
+| [Sprite AI animation guide](https://www.sprite-ai.art/guides/how-to-animate-pixel-art) | Secondary commercial reference from the plan; frame-count suggestions are not hard requirements |
+| [Sandro Maglione animation guide](https://www.sandromaglione.com/articles/pixel-art-character-animations-guide) | Secondary reference from the plan: idle, walking and jump-state examples; not a coordinate authority |
 
-## Body-plan contract
+## Visual correction after the first v4 review
 
-The values below are project-specific inferences resolved to whole pixels. The
-component heights add exactly to the occupied figure height.
+Brody rejected the first implementation as dancing golems: broad block torsos,
+large faces and noodle limbs. Passing the original geometry tests did not make
+the art acceptable. These corrections supersede the initial five-head dimensions
+and the starting coordinates in the September 16 plan.
 
-| Field | Chibi | Heroic | Status |
-|---|---:|---:|---|
-| Export cell | 24×32 | 32×48 | Implemented |
-| Occupied neutral height | 28 | 40 | Implemented |
-| Heads tall | 2.55 | 5.00 | Inference + implemented |
-| Head | 11×11 | 9×8 | Inference + implemented |
-| Visible neck rows | 1 | 2 | Inference + implemented |
-| Trunk / leg height | 8 / 8 | 14 / 16 | Inference + implemented |
-| Shoulder / hip width | 14 / 9 | 16 / 11 | Inference + implemented |
-| Arm / leg thickness | 3 / 4 | 3 / 4 | Inference + implemented |
-| Upper arm / forearm | 4 / 4 | 7 / 7 | Inference + implemented |
-| Thigh / shin | 4 / 4 | 8 / 8 | Inference + implemented |
+### Body contract — Inference + Implemented
 
-Readability clamps in `body.ts` are **inferences**, not literature claims:
+| Landmark or dimension | Pixels |
+|---|---:|
+| Cell / occupied neutral height | 32×48 / 40 |
+| Neutral top / sole row | 6 / 45 |
+| Head / neck / trunk | 7×7 / 1 / 12 |
+| Shoulder / hip raster width | 12 / 9 |
+| Arm / leg thickness | 3 / 4 |
+| Upper arm + forearm | 6 + 6 |
+| Thigh + shin + foot | 9 + 9 + 2 |
+| Shoulder / hip / knee / ankle y | 14 / 25 / 34 / 43 |
+| Wrist / palm bottom | 26 / 27 |
 
-- Head width `< 7 px` is rejected because two one-pixel eyes plus a meaningful
-  gap and side margins no longer fit.
-- Shoulders must extend at least one pixel beyond the head on both sides.
-- Arm and leg thickness `< 2 px` is rejected because shading and overlap cues
-  collapse to a line.
-- A figure at least 24 px tall receives at least one explicit neck row.
-- Chibi plans remain within `2.4–2.7` heads; heroic plans within `4.7–5.2`.
+This is about 5.7 heads tall. Shape sloping shoulders, rib cage, waist and pelvis
+rather than one trapezoid. Taper upper limbs into joints, give calves volume and
+narrow the ankles. Head masks have temples and a narrowing jaw; front/back row
+widths are `3,5,7,7,5,5,3`. Two front eye pixels or one side pixel are surface
+marks applied after shading: they must not cast dark contact halos around the face.
 
-## Rig and animation contract
+Keep narrow limbs to a base and a shadow. Form shading starts at five pixels
+wide. Selective outline darkens one shade below the existing material instead of
+forcing every edge to the ramp floor; this preserves visible skin on 3px arms.
 
-All public joint coordinates are integers before rasterization. Body, clothes,
-and equipment consume the same named joints. This prevents torso-only bob,
-detached sleeves, and weapons lagging behind the hand.
+### Limb construction and the sideways-knee bug
 
-| Animation | Frames | Loop | Key contract | Provenance |
-|---|---:|---|---|---|
-| idle | 3 | yes | neutral / inhale / settle | Inference |
-| walk | 9 | yes, from frame 2 | frame 1 is stand; contact/down/passing/up twice | Published structure, inferred pixels |
-| run | 8 | yes | contact/down/passing/up twice | Published structure, inferred pixels |
-| jump | 5 | no | launch / launch / apex / fall / land | Inference |
-| climb | 6 | yes | alternating reach and step | Observed vocabulary, inferred pixels |
-| spellcast | 7 | no | wind-up / strike / recovery | Observed count, inferred pixels |
-| thrust | 8 | no | wind-up / strike / recovery | Observed count, inferred pixels |
-| slash | 6 | no | wind-up / three strike-smear frames / follow-through / recovery | Published |
-| shoot | 13 | no | setup/draw / four aim stages / release / recovery | Observed count + published archery mechanics |
-| hurt | 6 | no | whole-body recoil / recovery, flash event | Observed count, inferred pixels |
+The first solver preserved screen-space bone lengths by pushing knees and elbows
+out sideways whenever a foot or hand moved upward. That was mathematically
+consistent and visually wrong: a front-view knee bends largely toward/away from
+the camera. Changing arbitrary reach multipliers was not a sufficient fix.
 
-### Authored bob tracks
+`solveSpatialLimb` now solves actual three-dimensional lengths for front/back
+views. `LimbKey.forward` supplies the endpoint's hidden forward distance; a pole
+vector chooses a predominantly sagittal bend plane. `bendProjection` controls its
+small sideways component (knees .12, ordinary arms .2). Knees bend forward and
+elbows backward in this space. Jump can explicitly open the arms for balance.
+Side view still uses planar two-bone IK. `BodyPose.bendDepth` preserves the spatial
+coordinates separately from `Point3.z`, which remains draw order.
 
-Positive Y is down. These are explicit integer tracks, not sine samples.
+- Feet are neutral-ankle-relative cell-space targets; body bob cannot move them.
+- Hands are shoulder-relative body-space targets.
+- Preserve actual thigh/shin lengths of 9 and upper/forearm lengths of 6, within
+  1 px after screen-coordinate rounding. Tests include hidden depth differences.
+- Reject target clamping above .5 px. Never demand that projected front-view
+  lengths equal side-view lengths; projection necessarily foreshortens them.
+- During front/back walk and run, knees and elbows stay within 1 px sideways of
+  the hip/shoulder. Check these thresholds independently of the length invariant.
+- On contact, signed hand-forward distance opposes signed foot-forward distance.
+- Phase-shift the second leg and arm by four frames. Front/back joints, depth and
+  attitudes mirror; screen lighting remains fixed. Side far limbs have a 1px
+  offset and remain behind the near limbs.
 
-| Band / cycle | Pelvis offsets | Head offsets | Status |
+### Authored motion — Inference + Implemented
+
+| Animation | Frames | Root y offsets | Timing / loop |
 |---|---|---|---|
-| Chibi walk 6 | `1,1,-1,1,1,-1` | `1,0,-1,1,0,-1` | Inference + implemented |
-| Chibi walk 8 | `1,1,-1,0,1,1,-1,0` | `1,0,-1,0,1,0,-1,0` | Inference + implemented |
-| Chibi walk 9 | `0,1,1,-1,0,1,1,-1,0` | `0,1,0,-1,0,1,0,-1,0` | Inference + implemented |
-| Chibi run 8 | `1,2,0,-2,1,2,0,-2` | `1,1,0,-1,1,1,0,-1` | Inference + implemented |
-| Heroic walk 6 | `1,2,-2,1,2,-2` | `1,1,-1,1,1,-1` | Inference + implemented |
-| Heroic walk 8 | `1,2,-2,-1,1,2,-2,-1` | `1,1,-1,-1,1,1,-1,-1` | Inference + implemented |
-| Heroic walk 9 | `0,1,2,-2,-1,1,2,-2,-1` | `0,1,1,-1,-1,1,1,-1,-1` | Inference + implemented |
-| Heroic run 8 | `1,2,0,-3,1,2,0,-3` | `1,1,0,-2,1,1,0,-2` | Inference + implemented |
+| idle | 4 | `0,1,1,0` | `400,200,400,200 ms`; loop |
+| walk | 8 / 6 / 4 | `1,2,0,1,1,2,0,1` | 800 ms total; loop |
+| run | 8 / 6 / 4 | `−2,0,2,3,−2,0,2,3` | 640 ms total; loop |
+| jump | 6 | `4,0,1,0,4,1` | `120,140,180,160,120,160 ms`; no loop |
 
-The smaller head excursion is deliberate spine compression. It avoids moving a
-tall body as a rigid board. Exact per-joint offsets for all facings are
-canonical in `rig.ts`; tests require every resolved joint to remain integral and
-inside the cell.
+Walk: contact → down → pass → up, then the other leg. Contact separates the
+legs and opposes the arms; down transfers weight; passing lifts the swing foot
+at least 4 px and puts the body at neutral standing height. Never insert idle.
+The planted side ankle moves backward exactly 3 px per full-cycle frame.
 
-## Weapon assessment and current contract
-
-The first procedural weapon pass was rejected during visual QA. It had four
-structural failures: diagonal tips were independently clamped on X/Y (bending
-the attack angle), the bow was constructed like a curved blade and ignored the
-draw hand, every weapon layer painted over the gripping hand, and the claimed
-two-tone smear was a single bright mask that selective outlining could collapse
-to a dark line.
-
-The corrected path uses the following rules:
-
-| Rule | Implementation | Provenance |
+| Side walk key | L ankle dx,dy | L wrist dx,dy |
 |---|---|---|
-| Grip is authoritative | Action vector begins at the rig's hand joint; tests require a filled grip pixel | Observed convention + implemented |
-| Bounds preserve angle | A vector is shortened by one scalar to meet the cell margin; X/Y are never clamped independently | Geometry inference + implemented |
-| Hand wraps grip | Weapon base/details draw below the near hand depths (`43–45` vs arm/glove `46/48`) | Layering inference + visual QA |
-| Weapon-specific actions | Sword: slash/thrust; spear: thrust; staff: slash/thrust; bow: shoot. An incompatible locked item stays carried | Observed need for custom weapon animations + implemented |
-| Attack-aware auto item | Auto selects sword for slash, spear for thrust, bow for shoot. Explicit item/none always wins | Product inference + implemented |
-| Sword cadence | Relative holds `2,1,1,1,2,1`; smear on frames 2–4 only | Published timing normalized from 50 ms units |
-| Smear construction | Angular two-segment outer mass plus one-pixel bright core; two authored tones; no smear on wind-up/follow-through/recovery | Published phase rule + inferred raster shape |
-| Bow semantics | Bow in left hand, string nock at right draw hand, draw hand anchors near face, arrow disappears on release, bow arm remains extended | Published archery mechanics + implemented |
-| Gameplay synchronization | Atlas exports phase, relative hold, action type, and release/flash events | Implementation requirement |
+| contact-L | `6,0` | `−4,11` |
+| down-L | `3,0` | `−3,11` |
+| pass-L | `0,0` | `0,12` |
+| up-L | `−3,0` | `2,11` |
+| contact-R | `−6,−1` | `4,10` |
+| down-R | `−3,−3` | `3,11` |
+| pass-R | `1,−4` | `0,11` |
+| up-R | `4,−2` | `−2,11` |
 
-### Weapon construction budgets
+Front/back walking ankles use `(1,0),(0,0),(0,0),(0,0),(0,−1),(0,−4),
+(−1,−5),(0,−2)`. Their hidden forward positions follow the side-view x track.
+Arms likewise use the side-view forward track, with view-specific vertical
+positions. Forward arms cover the torso in front view; reverse the overlap
+in back view. Lifted back feet show a darker sole.
 
-These values are **project inferences**, tuned for the two cells. They are not
-measurements copied from another sprite set.
+Run: flight → fall → contact → recover. Lean the side chest 2 px forward,
+keep both feet off the ground in flight, fold the trailing leg, and pump bent
+elbows. Its side ankle path is `(5,−5),(7,−2),(7,0),(1,0),(−6,−8),(−4,−9),
+(0,−7),(4,−5)`. Front/back targets are `(0,−5),(1,−2),(1,0),(0,0),(0,−7),
+(0,−8),(−1,−7),(−1,−5)`. Full tables live in `poses/run.ts`.
 
-| Weapon | Chibi rest / butt / thickness | Heroic rest / butt / thickness | Other dimensions |
-|---|---|---|---|
-| Sword | `8 / 2 / 2.0` | `12 / 3 / 2.4` | guard half-width `2 / 3 px` |
-| Spear | `11 / 4 / 1.4` | `16 / 6 / 1.6` | metal head length `2 / 3 px` |
-| Staff | `10 / 4 / 1.5` | `15 / 6 / 1.7` | focus radius about `1.35 px` |
-| Bow | aim length `8`, half-span `4` | aim length `12`, half-span `6` | curvature budget `1 / 2 px` |
+Idle keeps four distinct frames and a one-frame head lag, without flaring knees.
+Jump uses deeper crouch/landing, overhead arms at takeoff, asymmetrically tucked
+knees at apex, and extending legs on descent. Takeoff hands must be above the
+head, apex feet above descent feet, and landing hips at least 4 px below neutral.
 
-Fixed 24×32 and 32×48 cells impose a real range limit. LPC's use of oversized
-weapon frames is evidence that this is not always avoidable. This project
-currently chooses fixed-cell engine compatibility and shortens outlying vectors
-without changing their angle. If later combat requirements need the full spear
-reach, per-animation action cells should be added explicitly rather than
-silently clipping the raster.
+### Where the jump went, and the preview correction
 
-Not yet implemented: axes, hammers, weapon damage/hitbox metadata, handedness
-selection, projectile sprites, and weapon-specific recoil. Those should not be
-faked through sword geometry.
+The supplied plan required pose-only jump frames. The first implementation
+removed upward translation, but its weak poses made that look like a missing
+jump. Exported frames still stay in their 32×48 cells. The Workbench now has
+**Jump motion**, enabled by default, to demonstrate them against a fixed floor.
+It rises to 16 source pixels, shows a small ground shadow, descends, lands and
+stops. Disable it to inspect the raw poses. This preview-only travel never
+changes the exported PNG, atlas coordinates or rig root. Playback uses each
+pose's authored milliseconds; selecting apex while paused shows the peak.
 
-## Garment construction status
+### Feet and rendering
 
-Wardrobe items are coverage recipes over the body rig, not alternate bodies.
-Current recipes include tunic, robe, jerkin, plate, cloak, hood, helmet, gloves,
-boots, short/long/spiky hair, belt/seams, and pauldrons. Sleeves follow
-shoulder→elbow→hand and trousers/boots follow hip→knee→foot. A locked visible
-hairstyle makes covering headwear yield; otherwise headwear suppresses hair.
+Side feet span four columns, with `heel`/`toe` rotating the contact row by one
+pixel. Front/back feet are three columns wide. Grounded `flat`, `heel`, `toe`
+and `plant` masks must contain a pixel on row 45. `lift` and `sole` follow the
+airborne ankle. Head sits above torso, legs and feet in layer order. Keep every
+frame connected; the neck must still join a stretched head.
 
-Side-facing torso and garment widths use 55% of the front shoulder span and
-70% of the front hip span (**inference, visually validated**); reusing the full
-front width produced a front-facing rectangle with a profile head. Rigged color
-remixing also excludes the leather `earth` ramp from trousers, because boots,
-belts and wood require that semantic contrast. The legacy stamp renderer keeps
-its original color choices for recipe compatibility.
+### Reduction, export and compatibility
 
-This is architecture-complete but not art-direction complete. Visual QA still
-shows an overly rectangular heroic torso, insufficient side-view leg
-separation, and weak head/helmet silhouettes. Those are body/garment geometry
-problems and should be fixed there, not hidden with more shading.
+Walk 8→6 drops down, then 6→4 drops up; retain contact and passing. Run drops
+fall, then recover; retain flight and contact. Distribute integer milliseconds
+evenly so the total duration remains exactly 800 ms / 640 ms.
 
-## Deterministic search: useful, procedural, and not learned art
+Names are `walk-01-contact-L`, etc. Atlas animation fields are
+`{id,key,label,ms,loop}`. Guides and preview travel are not baked into exports.
+Unknown recipe keys are ignored; `pose` is the legacy animation fallback;
+unknown actions become walk and removed facings become front. Old wardrobe
+recipes render the new mannequin, rather than reproduce deleted art.
 
-A later pass can use a small quality-diversity or constraint-search loop without
-introducing neural generation:
+## What the earlier rig got wrong
 
-1. The seed generates a fixed candidate set of legal integer body/garment
-   parameters.
-2. Hard constraints reject clipping, disconnected pixels, missing grip contact,
-   bad palette indices, unreadable eye gaps, and temporal discontinuities.
-3. Soft scores reward silhouette separation, material contrast, low cluster
-   noise, stable feet, and smooth weapon-tip arc length.
-4. Behavior bins preserve genuinely different archetypes (wide/narrow,
-   short/tall, cloth/plate, compact/long-reach) instead of optimizing everything
-   toward one median body.
-5. A deterministic tie-break derived from the recipe seed selects the result.
+V3 stretched legs by moving individual joints, moved feet with body bob,
+shuffled front/back poses sideways and baked travel into jump cells. The first
+v4 pass fixed those structural errors, but introduced sideways IK bending,
+poor body proportions, noisy shading and a jump that did not read. Geometry,
+pose semantics and rendered appearance must all be reviewed; none substitutes
+for the other two.
 
-This is compatible with reproducible procedural generation because there is no
-trained image model and no external source art at runtime. The critical design
-work is the scoring function; until visual ratings exist, hard constraints plus
-small enumerated candidate search are safer than pretending an arbitrary score
-captures taste.
+## Verification workflow
 
-## Automated QA currently enforced
+Run `npm test` and `npm run build`. Invariants cover spatial limb lengths,
+projection, body proportions, reach, joints, ground contact, treadmill speed,
+arm/leg opposition, passing, jump semantics, connected and distinct frames,
+retiming, palettes, deterministic generation, recipes and atlas metadata.
 
-- Body-plan ratio and readability validation.
-- Every neutral and animated joint is an in-cell integer.
-- Body connectivity through locomotion.
-- Published frame counts and key-pose order.
-- Weapon grip anchoring, angle-preserving bounds, cell-edge margin, action
-  compatibility, two-tone strike smear, bow nock/release behavior, and hand
-  depth.
-- Full dressed-sprite connectivity for both plans, four facings, all ten
-  animations, and all carried weapons.
-- Determinism, output dimensions, palette bounds, fidelity-tier behavior, and
-  animation metadata in spritesheet atlases.
+Run `npx vite-node scripts/sprite-sheet.ts /tmp/pixel-art-creator/sprite-sheet.png`.
+Rows are idle/walk/run/jump × front/side/back at 4×. The adjacent JSON identifies
+the rows and frame keys. This renders the real generator without DOM or canvas.
 
-Automated checks cannot judge appeal. Browser screenshots at 10× remain a
-required milestone gate for silhouette, pose readability, and material
-separation.
+Open `/#sprites`; inspect all facings, bones, key silhouettes and actual playback.
+Check the front knee stays under its hip while the side knee bends forward. Jump
+must visibly leave the ground with Jump motion on, land, stop on recover, and
+restart from crouch. Toggle motion off and export to confirm poses stay aligned.
+Do not declare the art successful solely because tests pass.
+
+## Deferred
+
+Wardrobe, hair, weapons, chibi, overhead, eight directions, skin variation,
+combat/hurt/climb, and a Library animation player remain outside this pass.

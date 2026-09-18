@@ -3,6 +3,7 @@ import { toRGBA, type PixelBuffer } from "../core/pixelbuffer";
 export interface DrawOptions {
   checker?: boolean;
   grid?: boolean;
+  overlay?: (ctx: CanvasRenderingContext2D, scale: number) => void;
 }
 
 export function drawBuffer(
@@ -49,4 +50,5 @@ export function drawBuffer(
     }
     ctx.stroke();
   }
+  opts.overlay?.(ctx, scale);
 }

@@ -9,6 +9,8 @@ import { downloadTilesetZip } from "../export/tileset";
 import { makeRecipeId, type Recipe } from "../export/recipe";
 import { ParamPanel } from "./ParamPanel";
 import { PreviewCanvas } from "./PreviewCanvas";
+import { JumpPreview } from "./JumpPreview";
+import { SpriteStrip } from "./SpriteStrip";
 import { VariantGrid } from "./VariantGrid";
 import { randomSeed } from "./seeds";
 
@@ -50,7 +52,19 @@ export function Workbench({
   }, [state.genId, category]);
 
   const values = useMemo(
-    () => (gen ? { ...defaultParams(gen, state.params), ...state.params } : {}),
+    () => {
+      if (!gen) return {};
+      const merged = { ...defaultParams(gen, state.params), ...state.params };
+      if (gen.category === "sprite") {
+        // Old recipe controls must show the same fallbacks as the generator.
+        for (const spec of resolveSchema(gen, merged)) {
+          if (spec.type === "enum" && !spec.options?.some(option => option.value === String(merged[spec.key]))) {
+            merged[spec.key] = spec.default;
+          }
+        }
+      }
+      return merged;
+    },
     [gen, state.params],
   );
   const paramsKey = JSON.stringify(values);
@@ -75,12 +89,30 @@ export function Workbench({
   );
 
   const [view, setView] = useState("composed");
-  useEffect(() => setView("composed"), [gen?.id]);
+  useEffect(() => { setView("composed"); setPlaying(false); }, [gen?.id, values.animation, values.frames]);
 
+  const [playing, setPlaying] = useState(false);
+  const [jumpMotion, setJumpMotion] = useState(true);
+  const [showBones, setShowBones] = useState(false);
+  const [allFacings, setAllFacings] = useState(false);
   const [showVariants, setShowVariants] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [exportScale, setExportScale] = useState(1);
   const [savedFlash, setSavedFlash] = useState(false);
+
+  const res = result?.res ?? null;
+  const spriteFrames = category === "sprite" ? res?.layers : undefined;
+  const frameIndex = Math.max(0, spriteFrames?.findIndex(frame => frame.name === view) ?? 0);
+  const selectedFrame = spriteFrames?.[frameIndex];
+  useEffect(() => {
+    if (!playing || !spriteFrames?.length) return;
+    const frame = spriteFrames[frameIndex];
+    const timer = setTimeout(() => {
+      if (frameIndex === spriteFrames.length - 1 && !frame.animation?.loop) setPlaying(false);
+      else setView(spriteFrames[(frameIndex + 1) % spriteFrames.length].name);
+    }, frame.animation?.ms ?? 100);
+    return () => clearTimeout(timer);
+  }, [playing, spriteFrames, frameIndex]);
 
   if (!gen) {
     const ph = PLACEHOLDERS[category];
@@ -92,9 +124,8 @@ export function Workbench({
     );
   }
 
-  const res = result?.res ?? null;
   const shown =
-    view === "composed" || !res
+    selectedFrame ? selectedFrame.buffer : view === "composed" || !res
       ? res?.composed
       : (res.layers?.find((l) => l.name === view)?.buffer ?? res.composed);
 
@@ -215,24 +246,40 @@ export function Workbench({
             <>
               {res.layers && (
                 <div className="chips">
-                  <button className={`chip ${view === "composed" ? "active" : ""}`} onClick={() => setView("composed")}>
+                  {!spriteFrames && <button className={`chip ${view === "composed" ? "active" : ""}`} onClick={() => setView("composed")}>
                     composed
-                  </button>
+                  </button>}
                   {res.layers.map((l) => (
                     <button
                       key={l.name}
-                      className={`chip ${view === l.name ? "active" : ""}`}
-                      onClick={() => setView(l.name)}
+                      className={`chip ${(selectedFrame?.name ?? view) === l.name ? "active" : ""}`}
+                      onClick={() => { setPlaying(false); setView(l.name); }}
                     >
                       {l.name}
-                      {l.animation && l.animation.hold > 1 ? ` · ${l.animation.hold}×` : ""}
-                      {l.animation?.event ? ` · ${l.animation.event}` : ""}
+                      {l.animation ? ` · ${l.animation.ms} ms` : ""}
                     </button>
                   ))}
                 </div>
               )}
+              {spriteFrames && <div className="sprite-controls card">
+                <button className="btn" onClick={() => {
+                  if (!playing && frameIndex === spriteFrames.length - 1 && !selectedFrame?.animation?.loop) setView(spriteFrames[0].name);
+                  setPlaying(!playing);
+                }}>{playing ? "Pause" : "Play"}</button>
+                <label><input type="checkbox" checked={showBones} onChange={e => setShowBones(e.target.checked)} /> Bones</label>
+                <label><input type="checkbox" checked={allFacings} onChange={e => setAllFacings(e.target.checked)} /> All facings</label>
+                {selectedFrame?.animation?.id === "jump" && <label>
+                  <input type="checkbox" checked={jumpMotion} onChange={e => setJumpMotion(e.target.checked)} /> Jump motion
+                </label>}
+                <span>{frameIndex + 1}/{spriteFrames.length} · {selectedFrame?.animation?.key} · {selectedFrame?.animation?.ms} ms</span>
+                <p>{selectedFrame?.animation?.label}</p>
+              </div>}
               <div className="preview-wrap card">
-                <PreviewCanvas buffer={shown} colorTable={palette.table} showGrid={showGrid} />
+                {selectedFrame?.animation?.id === "jump" && jumpMotion
+                  ? <JumpPreview frame={selectedFrame} colorTable={palette.table} playing={playing} showGrid={showGrid} showBones={showBones} />
+                  : <PreviewCanvas buffer={shown} colorTable={palette.table} showGrid={showGrid}
+                    guides={showBones ? selectedFrame?.guides : undefined} />}
+                {selectedFrame?.animation?.id === "jump" && <p className="jump-caption">{jumpMotion ? "Jump motion preview · exported frames stay aligned" : "Pose-only view · movement is supplied by your game"}</p>}
               </div>
               <div className="meta">
                 <span>
@@ -243,6 +290,12 @@ export function Workbench({
                   pixel grid
                 </label>
               </div>
+              {spriteFrames && <SpriteStrip gen={gen} params={values} seed={state.seed} style={style}
+                result={res} allFacings={allFacings} selected={selectedFrame?.name ?? ""}
+                onPick={(facing, frame) => {
+                  setPlaying(false); setView(frame);
+                  if (facing !== values.facing) onState({ ...state, params: { ...state.params, facing } });
+                }} />}
               {showVariants && (
                 <VariantGrid
                   gen={gen}

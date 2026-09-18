@@ -33,8 +33,9 @@ export function LibraryTab({
         continue;
       }
       try {
-        const palette = paletteOf(style);
-        map.set(r.id, { buffer: gen.generate(r.seed, r.params, style).composed, table: palette.table });
+        const result = gen.generate(r.seed, r.params, style);
+        const palette = result.palette ?? paletteOf(style);
+        map.set(r.id, { buffer: result.composed, table: palette.table });
       } catch {
         map.set(r.id, null);
       }

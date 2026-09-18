@@ -31,10 +31,17 @@ npm run build    # typecheck + production build
 | --- | --- | --- |
 | Backgrounds | **live** | Parallax scenes (sky, stars, sun/moon, clouds, ridgelines) — each layer exports separately for scrolling |
 | Terrain | phase 3 | Full 47-tile autotile blob tilesets, cave texturing, decoration sprites |
-| Sprites | phase 4 | Part-based character assembly over anchor skeletons, recolored via palette roles |
+| Sprites | **live** | Heroic 32×48 mannequin: front/side/back, idle/walk/run/jump, frame strips, playback, bones and atlas export |
 | Style | live | Palette/ramp presets + the shared style passes (outline, dither, light direction) |
 | Library | live | Saved recipes: reload, re-render, import/export as JSON |
 | Debug | live | Test pattern + golden gallery (fixed seeds) for spotting regressions |
 
 Layout: `src/core` is pure TypeScript (no DOM) — generation logic and the style system.
 `src/ui` is the React shell. `src/export` handles PNG/zip/recipe files.
+
+Sprite pose tables and constraints are documented in [sprite craft](docs/sprite-craft.md).
+Render the full 4× contact sheet with:
+
+```sh
+npx vite-node scripts/sprite-sheet.ts /tmp/pixel-art-creator/sprite-sheet.png
+```

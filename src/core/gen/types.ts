@@ -31,18 +31,18 @@ export interface LayerMeta {
   autoScrollX?: number;
 }
 
+export interface FrameGuides {
+  points: { x: number; y: number; label?: string }[];
+  lines: [readonly [number, number], readonly [number, number]][];
+}
+
 export interface LayerResult {
   name: string;
   buffer: PixelBuffer;
   meta?: LayerMeta;
   /** Optional animation semantics preserved in spritesheet atlas exports. */
-  animation?: {
-    phase: string;
-    /** Relative duration; consumers choose the base milliseconds per unit. */
-    hold: number;
-    event?: string;
-    weaponUse?: string;
-  };
+  animation?: { id: string; key: string; label: string; ms: number; loop: boolean };
+  guides?: FrameGuides;
 }
 
 export interface GenResult {

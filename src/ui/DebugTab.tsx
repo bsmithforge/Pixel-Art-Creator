@@ -29,7 +29,7 @@ export function DebugTab({
       // The sprite generator gets one gallery row per facing.
       const variants: { label: string; params: Record<string, string> }[] =
         gen.id === "character-sprite"
-          ? ["front", "side", "back", "overhead"].map((facing) => ({ label: `${gen.name} — ${facing}`, params: { facing } }))
+          ? ["front", "side", "back"].map((facing) => ({ label: `${gen.name} — ${facing}`, params: { facing } }))
           : gen.id === "parallax-bg"
             ? // One row per theme: a theme can regress on its own without
               // moving any of the others, and that is invisible in one row.

@@ -555,6 +555,8 @@ input[type="checkbox"] {
 }
 
 @media (max-width: 900px) {
+  .app-header { flex-wrap: wrap; }
+  .tabs { flex-wrap: wrap; }
   .workbench,
   .style-tab {
     grid-template-columns: 1fr;
@@ -565,3 +567,23 @@ input[type="checkbox"] {
     max-height: none;
   }
 }
+
+.sprite-controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 16px; }
+.sprite-controls label { display: flex; gap: 5px; align-items: center; }
+.sprite-controls p { flex-basis: 100%; margin: 0; color: var(--text-dim); font-size: 13px; }
+.sprite-strips { padding: 12px; min-width: 0; }
+.sprite-strips h3 { margin: 4px 0 10px; font-size: 13px; text-transform: capitalize; }
+.sprite-strips section + section { margin-top: 18px; }
+.sprite-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+.sprite-frame { flex: 0 0 auto; background: transparent; border: 1px solid #41394f; border-radius: 6px; padding: 4px; cursor: pointer; color: inherit; }
+.sprite-frame.active { border-color: #cba5ff; box-shadow: 0 0 0 1px #cba5ff; }
+.sprite-frame span { display: block; font-size: 10px; margin-top: 5px; }
+.sprite-frame canvas { display: block; }
+
+.jump-stage { position: relative; max-width: 100%; }
+.jump-actor { position: absolute; bottom: 0; left: 0; }
+.jump-actor canvas { display: block; }
+.jump-ground { position: absolute; width: 100%; border-top: 1px solid var(--text-dim); }
+.jump-shadow { position: absolute; left: 50%; width: 82px; height: 12px; border-radius: 50%; background: #000; }
+.jump-caption { font-size: 12px; color: var(--text-dim); margin: 6px 0 0; }
+.preview-wrap:has(.jump-stage) { flex-direction: column; }

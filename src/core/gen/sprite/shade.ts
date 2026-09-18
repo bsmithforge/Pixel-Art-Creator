@@ -202,7 +202,7 @@ export function outlinePass(buf: MaterialBuffer, tier: TierSpec, light: Light, i
         continue;
       }
       // Sel-out proper: the outline is made of DARKENED MATERIAL, not ink. The
-      // shadow-side edge drops to its own ramp's floor, which locks the
+      // shadow-side edge drops one material shade, which clarifies the
       // silhouette while staying in the material's hue; the lit side is left
       // open and carries the material's bright shade instead of a keyline.
       //
@@ -224,8 +224,10 @@ export function outlinePass(buf: MaterialBuffer, tier: TierSpec, light: Light, i
     }
   }
   const step = 1 / Math.max(1, tier.shades - 1);
-  for (const i of lit) buf.tone[i] = clamp01(buf.tone[i] + step);
-  for (const i of dark) buf.tone[i] = 0;
+  for (const i of lit) buf.tone[i] = clamp01(buf.tone[i] + step * 0.5);
+  // One shade below the material, not the ramp floor: a 3px limb needs flesh
+  // between its edges instead of two near-black rails.
+  for (const i of dark) buf.tone[i] = clamp01(buf.tone[i] - step);
   for (const i of ink) buf.ramp[i] = inkRamp;
 }
 

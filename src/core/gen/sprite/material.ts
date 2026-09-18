@@ -22,21 +22,6 @@ export type Form = "flat" | "cylinder" | "sphere";
 
 export const FORM_IDS: Record<Form, number> = { flat: 0, cylinder: 1, sphere: 2 };
 
-/** Slot → how that part reads as a volume. Unknown slots stay flat. */
-export const SLOT_FORM: Record<string, Form> = {
-  torso: "cylinder",
-  arms: "cylinder",
-  legs: "cylinder",
-  head: "sphere",
-  hair: "sphere",
-  hat: "sphere",
-  body: "sphere",
-  // A blade or a staff is a few pixels across — there is no volume to describe,
-  // and the light/dark edge pair the outline pass gives it is the whole read.
-  item: "flat",
-  face: "flat",
-};
-
 export class MaterialBuffer {
   /** 0 = empty, otherwise 1-based index into the palette's ramp list. */
   readonly ramp: Uint8Array;

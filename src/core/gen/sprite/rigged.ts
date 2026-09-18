@@ -1,14 +1,13 @@
-// Rendering bridge for the procedural body/rig/wardrobe path.
+// Compose the solved mannequin through the shared sprite material pipeline.
 
 import type { Palette } from "../../palette";
-import type { Role, StyleProfile } from "../../style/profile";
+import type { StyleProfile } from "../../style/profile";
 import { bodyLayers, type BodyPlan, type RasterLayer } from "./body";
 import { FORM_IDS, MaterialBuffer } from "./material";
 import type { RigFrame } from "./rig";
 import { aaPass, contactShade, formShade, outlinePass, resolve, spriteLight } from "./shade";
-import type { Facing } from "./skeleton";
+import type { Facing } from "./facing";
 import { tierPalette, type TierSpec } from "./tier";
-import { wardrobeLayers, type WardrobeLoadout } from "./wardrobe";
 
 export interface RiggedRenderResult {
   buffer: ReturnType<typeof resolve>;
@@ -19,42 +18,43 @@ export function renderRiggedFrame(
   plan: BodyPlan,
   facing: Facing,
   frame: RigFrame,
-  loadout: WardrobeLoadout,
   style: StyleProfile,
   tier: TierSpec,
-  roleMap: Partial<Record<Role, string>> = {},
 ): RiggedRenderResult {
   const palette = tierPalette(style, tier);
   const rampNames = style.ramps.map((r) => r.name);
   const rampIndex = new Map(rampNames.map((name, index) => [name, index + 1]));
   const light = spriteLight(style);
-  const layers = [...bodyLayers(plan, facing, frame.pose), ...wardrobeLayers(plan, facing, frame, loadout)].sort(
-    (a, b) => a.depth - b.depth,
-  );
+  const layers = bodyLayers(plan, facing, frame.pose);
   const composed = new MaterialBuffer(plan.cellW, plan.cellH);
 
-  layers.forEach((layer, index) => {
-    const part = rasterLayer(layer, index + 1, roleMap, style, rampIndex);
-    formShade(part, tier, light, FORM_IDS[layer.form]);
+  layers.filter(layer => layer.name !== "eyes").forEach((layer, index) => {
+    const part = rasterLayer(layer, index + 1, style, rampIndex);
+    formShade(part, { ...tier, minFormWidth: 5 }, light, FORM_IDS[layer.form]);
     composed.blit(part, 0, 0);
   });
 
   contactShade(composed, tier);
-  const inkName = roleMap.ink ?? style.roles.ink;
+  const inkName = style.roles.ink;
   outlinePass(composed, tier, light, rampIndex.get(inkName) ?? rampIndex.get(style.roles.ink)!);
   aaPass(composed, tier);
-  return { buffer: resolve(composed, palette, rampNames), palette };
+  const buffer = resolve(composed, palette, rampNames);
+  // Eyes are marks on skin, not protruding objects casting contact shadows.
+  const eyes = layers.find(layer => layer.name === "eyes");
+  if (eyes) for (let i = 0; i < eyes.mask.data.length; i++) {
+    if (eyes.mask.data[i]) buffer.data[i] = palette.index(style.roles.ink, 0);
+  }
+  return { buffer, palette };
 }
 
 function rasterLayer(
   layer: RasterLayer,
   partId: number,
-  roleMap: Partial<Record<Role, string>>,
   style: StyleProfile,
   rampIndex: Map<string, number>,
 ): MaterialBuffer {
   const out = new MaterialBuffer(layer.mask.width, layer.mask.height);
-  const rampName = roleMap[layer.role] ?? style.roles[layer.role];
+  const rampName = style.roles[layer.role];
   const ramp = rampIndex.get(rampName) ?? rampIndex.get(style.roles[layer.role])!;
   const form = FORM_IDS[layer.form];
   for (let y = 0; y < layer.mask.height; y++) {

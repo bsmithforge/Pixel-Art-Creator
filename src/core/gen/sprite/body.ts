@@ -1,19 +1,9 @@
-// Ratio-resolved humanoid body plans and the tiny raster vocabulary used to
-// draw them.
-//
-// This is deliberately data + geometry, not a library of traced sprites. The
-// two plans express the art direction selected for this project (2.5-head
-// chibi and 5-head heroic) and resolve it to whole pixels. Animation owns the
-// joint positions; garments reuse these same primitives so a sleeve and the
-// arm underneath can never disagree about where the elbow is.
-
 import { PixelBuffer } from "../../pixelbuffer";
 import type { Role } from "../../style/profile";
-import type { Facing } from "./skeleton";
+import type { Facing } from "./facing";
 import type { Form } from "./material";
 
-export type BodyBand = "chibi" | "heroic";
-export type BodyPlanId = "chibi-24" | "heroic-32";
+export type FootAttitude = "flat" | "heel" | "toe" | "lift" | "plant" | "sole";
 
 export interface Point3 {
   x: number;
@@ -39,18 +29,24 @@ export const BODY_JOINTS = [
   "kneeR",
   "footL",
   "footR",
+  "toeL",
+  "toeR",
 ] as const;
 
 export type BodyJoint = (typeof BODY_JOINTS)[number];
-export type BodyPose = Record<BodyJoint, Point3>;
+export type BodyPose = Record<BodyJoint, Point3> & {
+  feet: Record<"L" | "R", FootAttitude>;
+  reachErrors: number[];
+  /** Bend depth before projection. Draw-order z is deliberately separate. */
+  bendDepth: Partial<Record<BodyJoint, number>>;
+};
 
 export interface BodyPlan {
-  id: BodyPlanId;
+  id: "heroic-32";
   name: string;
-  band: BodyBand;
   cellW: number;
   cellH: number;
-  /** Occupied neutral body height, before hair, hats or jump displacement. */
+  /** Occupied neutral body height. */
   figureH: number;
   top: number;
   soleY: number;
@@ -70,68 +66,14 @@ export interface BodyPlan {
   shinH: number;
 }
 
-/**
- * Integer resolutions of the chosen proportion bands.
- *
- * The component heights intentionally sum to `figureH`. At these sizes a
- * mathematically exact 2.5 or 5.0 heads is less important than avoiding a
- * half-pixel neck or knee, so the final ratios are 28/11 = 2.55 and
- * 40/8 = 5.0 heads respectively.
- */
-export const BODY_PLANS: Record<BodyPlanId, BodyPlan> = {
-  "chibi-24": {
-    id: "chibi-24",
-    name: "Chibi 24×32",
-    band: "chibi",
-    cellW: 24,
-    cellH: 32,
-    figureH: 28,
-    top: 2,
-    soleY: 29,
-    centerX: 12,
-    headW: 11,
-    headH: 11,
-    neckH: 1,
-    trunkH: 8,
-    legH: 8,
-    shoulderW: 14,
-    hipW: 9,
-    armThick: 3,
-    legThick: 4,
-    upperArmH: 4,
-    forearmH: 4,
-    thighH: 4,
-    shinH: 4,
-  },
-  "heroic-32": {
-    id: "heroic-32",
-    name: "Heroic 32×48",
-    band: "heroic",
-    cellW: 32,
-    cellH: 48,
-    figureH: 40,
-    top: 6,
-    soleY: 45,
-    centerX: 16,
-    headW: 9,
-    headH: 8,
-    neckH: 2,
-    trunkH: 14,
-    legH: 16,
-    shoulderW: 16,
-    hipW: 11,
-    armThick: 3,
-    legThick: 4,
-    upperArmH: 7,
-    forearmH: 7,
-    thighH: 8,
-    shinH: 8,
-  },
+/** Project-authored six-head mannequin; coordinates are pixels. */
+export const BODY_PLAN: BodyPlan = {
+  id: "heroic-32", name: "Heroic 32×48", cellW: 32, cellH: 48,
+  figureH: 40, top: 6, soleY: 45, centerX: 16,
+  headW: 7, headH: 7, neckH: 1, trunkH: 12, legH: 20,
+  shoulderW: 12, hipW: 9, armThick: 3, legThick: 4,
+  upperArmH: 6, forearmH: 6, thighH: 9, shinH: 9,
 };
-
-export function bodyPlan(id: BodyPlanId): BodyPlan {
-  return BODY_PLANS[id];
-}
 
 /** Fail fast when an edited plan crosses a pixel-readability threshold. */
 export function validateBodyPlan(plan: BodyPlan): string[] {
@@ -145,7 +87,7 @@ export function validateBodyPlan(plan: BodyPlan): string[] {
   if (plan.armThick < 2 || plan.legThick < 2) errors.push("limbs thinner than 2px collapse under shading");
   if (plan.neckH < 1 && plan.figureH >= 24) errors.push("figures 24px and taller need a visible neck row");
   const headsTall = plan.figureH / plan.headH;
-  const [minHeads, maxHeads] = plan.band === "chibi" ? [2.4, 2.7] : [4.7, 5.2];
+  const [minHeads, maxHeads] = [5.5, 6.2];
   if (headsTall < minHeads || headsTall > maxHeads) {
     errors.push(`${headsTall.toFixed(2)} heads falls outside ${minHeads}–${maxHeads}`);
   }
@@ -183,11 +125,6 @@ export function headRasterCenterY(plan: BodyPlan, pose: BodyPose): number {
 /** Union `src` into `dst`. Masks use 0/1, never palette indices. */
 export function unionMask(dst: PixelBuffer, src: PixelBuffer): void {
   for (let i = 0; i < dst.data.length; i++) if (src.data[i] !== 0) dst.data[i] = 1;
-}
-
-/** Remove `cut` from `dst`; used for face openings in hoods and helmets. */
-export function subtractMask(dst: PixelBuffer, cut: PixelBuffer): void {
-  for (let i = 0; i < dst.data.length; i++) if (cut.data[i] !== 0) dst.data[i] = 0;
 }
 
 export function fillRectMask(mask: PixelBuffer, x0: number, y0: number, x1: number, y1: number): void {
@@ -264,19 +201,7 @@ export function fillTaperedMassMask(
   }
 }
 
-/** One-pixel line, used for trims and weapon highlights. */
-export function fillLineMask(mask: PixelBuffer, from: Point3, to: Point3): void {
-  const steps = Math.max(1, Math.abs(to.x - from.x), Math.abs(to.y - from.y));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    mask.set(Math.round(from.x + (to.x - from.x) * t), Math.round(from.y + (to.y - from.y) * t), 1);
-  }
-}
-
-/**
- * Naked body layers. Garments are independent overlays generated from the
- * same pose in `wardrobe.ts`.
- */
+/** Naked mannequin: limbs, extremities, torso, neck, cranium/jaw and eyes. */
 export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): RasterLayer[] {
   const layers: RasterLayer[] = [];
   const limbRadius = (plan.armThick - 1) / 2;
@@ -290,16 +215,36 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   ): void => {
     const mask = maskOf(plan);
     const [a, b, c] = points.map((j) => pose[j]) as [Point3, Point3, Point3];
-    fillTaperedCapsuleMask(mask, a, b, radius, radius);
-    fillTaperedCapsuleMask(mask, b, c, radius, Math.max(0.75, radius - 0.25));
-    if (kind === "arm") fillEllipseMask(mask, c.x, c.y, Math.max(0.75, radius), Math.max(0.75, radius));
-    else {
-      const toe = facing === "side" ? 1 : side === "L" ? -1 : 1;
-      fillTaperedCapsuleMask(mask, c, { x: c.x + toe, y: c.y, z: c.z }, radius, radius);
-    }
+    // Shoulder/thigh mass tapers into the joint; calves taper into ankles.
+    // Uniform tubes made every joint look like a kink in a hose.
+    const jointRadius = kind === "arm" ? 0.85 : 1.05;
+    fillTaperedCapsuleMask(mask, a, b, radius, jointRadius);
+    const calf = { x: b.x + (c.x - b.x) * 0.35, y: b.y + (c.y - b.y) * 0.35, z: b.z };
+    fillTaperedCapsuleMask(mask, b, calf, jointRadius, kind === "leg" ? 1.4 : 1);
+    fillTaperedCapsuleMask(mask, calf, c, kind === "leg" ? 1.4 : 1, 0.7);
     const z = Math.round((a.z + b.z + c.z) / 3);
     const base = kind === "arm" ? (z < 0 ? 16 : 46) : 20 + z;
-    layers.push({ name: `${kind}-${side}`, role: "skin", tone: 0.62, depth: base, form: "cylinder", mask });
+    layers.push({ name: `${kind}-${side}`, role: "skin", tone: z < 0 ? 0.44 : 0.6, depth: base, form: "cylinder", mask });
+    const tip = maskOf(plan);
+    if (kind === "arm") {
+      fillRectMask(tip, c.x, c.y, c.x + (facing === "side" ? 1 : side === "L" ? -1 : 1), c.y + 1);
+    } else {
+      const attitude = pose.feet[side];
+      const grounded = !["lift", "sole"].includes(attitude);
+      const bottom = grounded ? plan.soleY : c.y + 2;
+      if (facing === "side") {
+        // Four heel→toe columns; rotate one row around the contact pixel.
+        for (let dx = -1; dx <= 2; dx++) {
+          const y = bottom - (attitude === "heel" && dx > 0 ? 1 : attitude === "toe" && dx < 1 ? 1 : 0);
+          fillRectMask(tip, c.x + dx, Math.min(c.y, y - 1), c.x + dx, y);
+        }
+      } else {
+        fillRectMask(tip, c.x - 1, Math.min(c.y, bottom - 1), c.x + 1, bottom);
+      }
+    }
+    layers.push({ name: `${kind === "arm" ? "hand" : "foot"}-${side}`, role: "skin",
+      tone: kind === "leg" && pose.feet[side] === "sole" ? 0.3 : z < 0 ? 0.46 : 0.62,
+      depth: base + 1, form: "flat", mask: tip });
   };
 
   addLimb("L", "leg", ["hipL", "kneeL", "footL"], legRadius);
@@ -311,7 +256,13 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   const shoulderCenter = midpoint(pose.shoulderL, pose.shoulderR);
   const hipCenter = midpoint(pose.hipL, pose.hipR);
   const widths = projectedWidths(plan, facing);
-  fillTaperedMassMask(torso, shoulderCenter, hipCenter, widths.shoulder, widths.hip);
+  const rib = { ...shoulderCenter, y: shoulderCenter.y + 3 };
+  const waist = { x: Math.round((shoulderCenter.x + hipCenter.x) / 2), y: hipCenter.y - 3, z: 0 };
+  // Sloping shoulders, rib cage, waist and pelvis are separate silhouette landmarks.
+  fillTaperedMassMask(torso, { ...shoulderCenter, y: shoulderCenter.y - 1 }, shoulderCenter, widths.shoulder - 4, widths.shoulder);
+  fillTaperedMassMask(torso, shoulderCenter, rib, widths.shoulder, widths.shoulder - 1);
+  fillTaperedMassMask(torso, rib, waist, widths.shoulder - 1, widths.hip - 2);
+  fillTaperedMassMask(torso, waist, hipCenter, widths.hip - 2, widths.hip);
   layers.push({ name: "torso", role: "skin", tone: 0.62, depth: 30, form: "cylinder", mask: torso });
 
   const neck = maskOf(plan);
@@ -319,17 +270,29 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
   fillRectMask(
     neck,
     pose.neck.x - neckHalf,
-    Math.min(pose.neck.y, shoulderCenter.y),
+    Math.min(pose.neck.y, shoulderCenter.y, pose.head.y + Math.floor(plan.headH / 2)),
     pose.neck.x + neckHalf,
     Math.max(pose.neck.y, shoulderCenter.y),
   );
   layers.push({ name: "neck", role: "skin", tone: 0.62, depth: 36, form: "cylinder", mask: neck });
 
   const head = maskOf(plan);
-  const topDownSquash = facing === "overhead" ? 1 : 0;
-  fillEllipseMask(head, pose.head.x, headRasterCenterY(plan, pose), (plan.headW - 1) / 2, (plan.headH - 1) / 2 - topDownSquash);
+  const headY = headRasterCenterY(plan, pose);
+  const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
+  // A compact skull with temples and a narrowing jaw. No bulbous cranium or beak.
+  const rows = facing === "side" ? [3, 5, 5, 6, 5, 4, 3] : [3, 5, 7, 7, 5, 5, 3];
+  rows.forEach((width, row) => {
+    const cx = pose.head.x + (facing === "side" && row >= 3 ? 1 : 0);
+    fillRectMask(head, cx - Math.floor(width / 2), top + row, cx + Math.ceil(width / 2) - 1, top + row);
+  });
   layers.push({ name: "head", role: "skin", tone: 0.62, depth: 60, form: "sphere", mask: head });
-
+  if (facing !== "back") {
+    const eyes = maskOf(plan);
+    const y = Math.round(headY);
+    if (facing === "front") { eyes.set(pose.head.x - 1, y, 1); eyes.set(pose.head.x + 1, y, 1); }
+    else eyes.set(pose.head.x + 2, y, 1);
+    layers.push({ name: "eyes", role: "ink", tone: 0, depth: 66, form: "flat", mask: eyes });
+  }
   return layers.sort((a, b) => a.depth - b.depth);
 }
 
@@ -339,10 +302,6 @@ export function midpoint(a: Point3, b: Point3): Point3 {
     y: Math.round((a.y + b.y) / 2),
     z: Math.round((a.z + b.z) / 2),
   };
-}
-
-export function clonePose(pose: BodyPose): BodyPose {
-  return Object.fromEntries(BODY_JOINTS.map((joint) => [joint, { ...pose[joint] }])) as BodyPose;
 }
 
 const clamp01 = (n: number): number => (n < 0 ? 0 : n > 1 ? 1 : n);
