@@ -13,17 +13,18 @@ export function ParamPanel({
   compact?: boolean;
 }) {
   const grouped = schema.some(spec => spec.group);
-  const groups = schema.reduce<Array<{ name?: string; specs: ParamSpec[] }>>((out, spec) => {
+  const groupsOf = (specs: ParamSpec[]) => specs.reduce<Array<{ name?: string; specs: ParamSpec[] }>>((out, spec) => {
     const name = spec.group;
     const existing = out.find(group => group.name === name);
     if (existing) existing.specs.push(spec);
     else out.push({ name, specs: [spec] });
     return out;
   }, []);
+  // The basics stay short; everything marked advanced folds away together.
+  const groups = groupsOf(schema.filter(spec => !spec.advanced));
+  const advanced = groupsOf(schema.filter(spec => spec.advanced));
 
-  return (
-    <div className={`param-panel ${compact ? "compact" : ""}`}>
-      {groups.map((group, index) => (
+  const renderGroups = (list: typeof groups) => list.map((group, index) => (
         <section className={grouped ? "param-group" : undefined} key={group.name ?? index}>
           {grouped && group.name && <h3>{group.name}</h3>}
           <div className="param-group-controls">
@@ -32,7 +33,17 @@ export function ParamPanel({
             ))}
           </div>
         </section>
-      ))}
+      ));
+
+  return (
+    <div className={`param-panel ${compact ? "compact" : ""}`}>
+      {renderGroups(groups)}
+      {advanced.length > 0 && (
+        <details className="param-advanced">
+          <summary>Advanced</summary>
+          {renderGroups(advanced)}
+        </details>
+      )}
     </div>
   );
 }

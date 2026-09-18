@@ -17,6 +17,8 @@ export interface ParamSpec {
   group?: string;
   /** Short supporting copy shown under a control label. */
   help?: string;
+  /** Tucked under a collapsed "Advanced" section; the basics stay short. */
+  advanced?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -75,18 +77,21 @@ export interface Generator {
   id: string;
   name: string;
   category: Category;
-  /** Static, or computed from current params (e.g. slot pickers per skeleton). */
-  schema: ParamSpec[] | ((params: GenParams) => ParamSpec[]);
+  /**
+   * Static, or computed from current params and the seed — seed-aware
+   * defaults are how a character's sliders track its roll until touched.
+   */
+  schema: ParamSpec[] | ((params: GenParams, seed: string) => ParamSpec[]);
   generate(seed: string, params: GenParams, style: StyleProfile): GenResult;
 }
 
-export function resolveSchema(gen: Generator, params: GenParams): ParamSpec[] {
-  return typeof gen.schema === "function" ? gen.schema(params) : gen.schema;
+export function resolveSchema(gen: Generator, params: GenParams, seed = ""): ParamSpec[] {
+  return typeof gen.schema === "function" ? gen.schema(params, seed) : gen.schema;
 }
 
-export function defaultParams(gen: Generator, params: GenParams = {}): GenParams {
+export function defaultParams(gen: Generator, params: GenParams = {}, seed = ""): GenParams {
   const out: GenParams = {};
-  for (const spec of resolveSchema(gen, params)) out[spec.key] = spec.default;
+  for (const spec of resolveSchema(gen, params, seed)) out[spec.key] = spec.default;
   return out;
 }
 

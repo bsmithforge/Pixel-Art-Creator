@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { zlibSync } from "fflate";
 import { characterSprite } from "../src/core/gen/sprite";
 import { FACINGS, type Facing } from "../src/core/gen/sprite/facing";
-import { BODY_PLAN, bodyPlanForHeight } from "../src/core/gen/sprite/body";
+import { BODY_PLAN, bodyPlanFor } from "../src/core/gen/sprite/body";
+import { resolveCharacter } from "../src/core/gen/sprite/character";
 import { rigAnimation, RIG_ANIMATION_IDS, type RigAnimationId } from "../src/core/gen/sprite/rig";
 import { STYLE_PRESETS } from "../src/core/style/profile";
 import { toRGBA } from "../src/core/pixelbuffer";
@@ -46,7 +47,16 @@ const muscleSize = opt("muscle-size");
 const muscleDefinition = opt("muscle-definition");
 const femaleBody = flag("female");
 const style = STYLE_PRESETS[0];
-const renderPlan = bodyPlanForHeight(Number(figureHeight ?? BODY_PLAN.figureH));
+// --seed picks the character; --seeds a,b,c renders one idle-rest row per
+// seed (the cast view: does the seed actually produce different people?).
+const seed = opt("seed") ?? "contact-sheet";
+const seeds = opt("seeds")?.split(",").map((s) => s.trim()).filter(Boolean);
+const overrides: Record<string, string | boolean> = {};
+if (figureHeight) overrides.height = figureHeight;
+if (muscleSize) overrides.muscleSize = muscleSize;
+if (muscleDefinition) overrides.muscleDefinition = muscleDefinition;
+if (femaleBody) overrides.femaleBody = true;
+const renderPlan = bodyPlanFor(resolveCharacter(seed, overrides));
 
 interface Row {
   animation: RigAnimationId;
@@ -57,15 +67,11 @@ interface Row {
 }
 
 const rows: Row[] = [];
-for (const animation of animations) {
+for (const rowSeed of seeds ?? [seed]) for (const animation of seeds ? (["idle"] as const) : animations) {
   for (const facing of facings) {
-    const params: Record<string, string | boolean> = { animation, facing };
+    const params: Record<string, string | boolean> = { ...overrides, animation, facing };
     if (frames) params.frames = frames;
-    if (figureHeight) params.height = figureHeight;
-    if (muscleSize) params.muscleSize = muscleSize;
-    if (muscleDefinition) params.muscleDefinition = muscleDefinition;
-    if (femaleBody) params.femaleBody = true;
-    const result = characterSprite.generate("contact-sheet", params, style);
+    const result = characterSprite.generate(rowSeed, params, style);
     rows.push({
       animation,
       facing,

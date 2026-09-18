@@ -992,3 +992,10 @@ input[type="checkbox"] {
   .rotate-left { left: 12px; }
   .rotate-right { right: 12px; }
 }
+
+/* Advanced fold: the basics stay short; build and face live under here. */
+.param-advanced { margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px; }
+.param-advanced > summary { cursor: pointer; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.7; user-select: none; }
+.param-advanced > summary:hover { opacity: 1; }
+.param-advanced[open] > summary { margin-bottom: 6px; }
+.preset-select { max-width: 130px; }

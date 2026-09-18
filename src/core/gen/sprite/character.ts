@@ -1,0 +1,168 @@
+// A character is what the seed rolls and the sliders override.
+//
+// Every field here is a knob on the body plan, the raster or the palette —
+// nothing is a stored drawing. `rollCharacter` is deterministic per seed, so
+// a seed IS a character; `resolveCharacter` lets any recipe pin individual
+// fields on top of that roll, which is what makes a preset "designed":
+// a seed plus a handful of chosen overrides, still fully manipulable.
+
+import { Rng } from "../../rng";
+import { bool, num, str, type GenParams } from "../types";
+import { HAIR_COLORS, SKIN_TONES } from "./appearance";
+
+export const HAIR_STYLES = [
+  { id: "short", label: "Short crop" },
+  { id: "swept", label: "Swept back" },
+  { id: "spiky", label: "Spiky" },
+  { id: "long", label: "Long" },
+  { id: "ponytail", label: "Ponytail" },
+  { id: "mohawk", label: "Mohawk" },
+  { id: "bald", label: "Bald" },
+] as const;
+export type HairStyle = (typeof HAIR_STYLES)[number]["id"];
+
+export const EYE_STYLES = ["dot", "wide", "narrow"] as const;
+export const BROW_STYLES = ["none", "flat", "angled"] as const;
+export const MOUTH_STYLES = ["none"] as const;
+export const JAW_STYLES = ["square", "narrow"] as const;
+
+export interface Face {
+  eyes: (typeof EYE_STYLES)[number];
+  brow: (typeof BROW_STYLES)[number];
+  mouth: (typeof MOUTH_STYLES)[number];
+  jaw: (typeof JAW_STYLES)[number];
+}
+
+export interface Character {
+  skinTone: string;
+  skinCustomColor: string;
+  hairColor: string;
+  hairCustomColor: string;
+  hairStyle: HairStyle;
+  femaleBody: boolean;
+  /** Figure height in pixels (feet stay on the shared ground row). */
+  height: number;
+  /** 0 = slight, 1 = heavy. Scales every muscle mass. */
+  muscleSize: number;
+  /** 0 = smooth, 1 = every placed definition pixel at full strength. */
+  muscleDefinition: number;
+  /** 0 = gut wider than the chest, 0.5 = straight, 1 = deep V to the waist. */
+  chestToGut: number;
+  /** Multiplier on both arm segments; 1 = wrists level with the crotch. */
+  armLength: number;
+  /** Multiplier on the legs' share of the height; the trunk absorbs the difference. */
+  legLength: number;
+  /** Multiplier on shoulder span; 1 = 16px on a 40px figure. */
+  shoulderWidth: number;
+  face: Face;
+}
+
+export const RANGES = {
+  height: { min: 34, max: 44 },
+  muscleSize: { min: 0, max: 1 },
+  muscleDefinition: { min: 0, max: 1 },
+  chestToGut: { min: 0, max: 1 },
+  armLength: { min: 0.85, max: 1.15 },
+  legLength: { min: 0.85, max: 1.15 },
+  shoulderWidth: { min: 0.85, max: 1.15 },
+} as const;
+
+const clamp = (v: number, { min, max }: { min: number; max: number }): number => Math.min(max, Math.max(min, v));
+const roundTo = (v: number, step: number): number => Math.round(v / step) * step;
+
+/** The character a seed produces before any override. */
+export function rollCharacter(seed: string): Character {
+  const rng = new Rng(`${seed}/character`);
+  const pick = <T,>(items: readonly T[], label: string): T => rng.sub(label).pick(items as T[]);
+  const female = rng.sub("frame").chance(0.5);
+  // Muscle and shoulders lean with the frame; every other ratio is independent
+  // so lanky, stocky and long-legged builds all show up in a cast.
+  const muscle = clamp(rng.sub("muscle").float(0, 1) * (female ? 0.85 : 1), RANGES.muscleSize);
+  return {
+    skinTone: pick(SKIN_TONES, "skin").id,
+    skinCustomColor: "#c78960",
+    hairColor: pick(HAIR_COLORS, "hairColor").id,
+    hairCustomColor: "#5a3b32",
+    hairStyle: pick(HAIR_STYLES, "hairStyle").id,
+    femaleBody: female,
+    height: rng.sub("height").int(RANGES.height.min, RANGES.height.max),
+    muscleSize: roundTo(muscle, 0.05),
+    muscleDefinition: roundTo(rng.sub("definition").float(0.2, 1), 0.05),
+    chestToGut: roundTo(clamp(rng.sub("chest").float(0.25, 1) + (muscle - 0.5) * 0.3, RANGES.chestToGut), 0.05),
+    armLength: roundTo(rng.sub("arms").float(RANGES.armLength.min, RANGES.armLength.max), 0.05),
+    legLength: roundTo(rng.sub("legs").float(RANGES.legLength.min, RANGES.legLength.max), 0.05),
+    shoulderWidth: roundTo(clamp(rng.sub("shoulders").float(0.9, 1.1) + (female ? -0.05 : 0.03), RANGES.shoulderWidth), 0.05),
+    face: {
+      eyes: pick(EYE_STYLES, "eyes"),
+      brow: pick(BROW_STYLES, "brow"),
+      mouth: pick(MOUTH_STYLES, "mouth"),
+      jaw: female ? (rng.sub("jaw").chance(0.7) ? "narrow" : "square") : pick(JAW_STYLES, "jaw"),
+    },
+  };
+}
+
+/** Seed roll with explicit recipe params pinned on top. */
+export function resolveCharacter(seed: string, params: GenParams): Character {
+  const base = rollCharacter(seed);
+  const has = (key: string): boolean => params[key] !== undefined && params[key] !== "auto";
+  const numeric = <K extends keyof typeof RANGES>(key: K): number =>
+    has(key) ? clamp(num(params[key], base[key]), RANGES[key]) : base[key];
+  const choice = <T extends string>(key: string, options: readonly T[], fallback: T): T =>
+    has(key) && options.includes(str(params[key]) as T) ? (str(params[key]) as T) : fallback;
+  return {
+    skinTone: choice("skinTone", [...SKIN_TONES.map((s) => s.id), "custom"], base.skinTone),
+    skinCustomColor: has("skinCustomColor") ? str(params.skinCustomColor) : base.skinCustomColor,
+    hairColor: choice("hairColor", [...HAIR_COLORS.map((h) => h.id), "custom"], base.hairColor),
+    hairCustomColor: has("hairCustomColor") ? str(params.hairCustomColor) : base.hairCustomColor,
+    hairStyle: choice("hairStyle", HAIR_STYLES.map((h) => h.id), base.hairStyle),
+    femaleBody: has("femaleBody") ? bool(params.femaleBody) : base.femaleBody,
+    height: Math.round(numeric("height")),
+    muscleSize: numeric("muscleSize"),
+    muscleDefinition: numeric("muscleDefinition"),
+    chestToGut: numeric("chestToGut"),
+    armLength: numeric("armLength"),
+    legLength: numeric("legLength"),
+    shoulderWidth: numeric("shoulderWidth"),
+    face: {
+      eyes: choice("eyes", EYE_STYLES, base.face.eyes),
+      brow: choice("brow", BROW_STYLES, base.face.brow),
+      mouth: choice("mouth", MOUTH_STYLES, base.face.mouth),
+      jaw: choice("jaw", JAW_STYLES, base.face.jaw),
+    },
+  };
+}
+
+/** Recipe params that reproduce a character exactly (every field pinned). */
+export function characterParams(c: Character): GenParams {
+  return {
+    skinTone: c.skinTone, skinCustomColor: c.skinCustomColor, hairColor: c.hairColor,
+    hairCustomColor: c.hairCustomColor, hairStyle: c.hairStyle, femaleBody: c.femaleBody,
+    height: c.height, muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition,
+    chestToGut: c.chestToGut, armLength: c.armLength, legLength: c.legLength,
+    shoulderWidth: c.shoulderWidth, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
+  };
+}
+
+/** Keys the character owns; the UI clears exactly these on "reset look". */
+export const CHARACTER_PARAM_KEYS = Object.keys(characterParams(rollCharacter("keys"))) as (keyof ReturnType<typeof characterParams>)[];
+
+/**
+ * Designed starting points: a seed plus the few overrides that make the
+ * archetype. Everything else still comes from the seed and every field stays
+ * editable, so a preset is a head start, not a fixed drawing.
+ */
+export interface CharacterPreset {
+  id: string;
+  label: string;
+  seed: string;
+  params: GenParams;
+}
+
+export const CHARACTER_PRESETS: CharacterPreset[] = [
+  { id: "knight", label: "Knight", seed: "knight-oath", params: { femaleBody: false, muscleSize: 0.8, chestToGut: 0.85, shoulderWidth: 1.1, hairStyle: "short", jaw: "square" } },
+  { id: "ranger", label: "Ranger", seed: "ranger-pine", params: { femaleBody: true, muscleSize: 0.45, legLength: 1.1, armLength: 1.05, hairStyle: "ponytail", eyes: "narrow" } },
+  { id: "brawler", label: "Brawler", seed: "brawler-iron", params: { femaleBody: false, muscleSize: 1, chestToGut: 0.35, shoulderWidth: 1.15, height: 42, hairStyle: "bald", brow: "angled" } },
+  { id: "rogue", label: "Rogue", seed: "rogue-ash", params: { muscleSize: 0.3, chestToGut: 0.7, height: 38, armLength: 1.1, hairStyle: "swept", eyes: "narrow" } },
+  { id: "sage", label: "Sage", seed: "sage-silver", params: { muscleSize: 0.15, muscleDefinition: 0.2, chestToGut: 0.4, height: 40, hairColor: "silver", hairStyle: "long", brow: "flat" } },
+  { id: "berserker", label: "Berserker", seed: "berserker-red", params: { femaleBody: false, muscleSize: 0.9, chestToGut: 0.6, height: 44, hairColor: "auburn", hairStyle: "mohawk", brow: "angled" } },
+];

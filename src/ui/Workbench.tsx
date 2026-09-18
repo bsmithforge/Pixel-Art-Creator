@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { byCategory, getGenerator } from "../core/gen/registry";
 import { defaultParams, resolveSchema, type Category, type GenParams } from "../core/gen/types";
 import { paletteOf, type StyleProfile } from "../core/style/profile";
-import { HAIR_COLORS, SKIN_TONES } from "../core/gen/sprite/appearance";
-import { MAX_FIGURE_HEIGHT, MIN_FIGURE_HEIGHT } from "../core/gen/sprite/body";
+import { CHARACTER_PARAM_KEYS, CHARACTER_PRESETS } from "../core/gen/sprite/character";
 import { FACINGS, type Facing } from "../core/gen/sprite/facing";
 import { RIG_ANIMATION_IDS } from "../core/gen/sprite/rig";
 import { bufferToPngBlob, downloadBlob, slug } from "../export/png";
@@ -58,10 +57,10 @@ export function Workbench({
   const values = useMemo(
     () => {
       if (!gen) return {};
-      const merged = { ...defaultParams(gen, state.params), ...state.params };
+      const merged = { ...defaultParams(gen, state.params, state.seed), ...state.params };
       if (gen.category === "sprite") {
         // Old recipe controls must show the same fallbacks as the generator.
-        for (const spec of resolveSchema(gen, merged)) {
+        for (const spec of resolveSchema(gen, merged, state.seed)) {
           if (spec.type === "enum" && !spec.options?.some(option => option.value === String(merged[spec.key]))) {
             merged[spec.key] = spec.default;
           }
@@ -167,18 +166,22 @@ export function Workbench({
     setTimeout(() => setSavedFlash(false), 1200);
   };
 
-  const randomizeCharacter = () => {
-    const skinTone = SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)].id;
-    const hairColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)].id;
-    const height = MIN_FIGURE_HEIGHT + Math.floor(Math.random() * (MAX_FIGURE_HEIGHT - MIN_FIGURE_HEIGHT + 1));
-    const muscleSize = Math.round(Math.random() * 20) / 20;
-    const muscleDefinition = Math.round(Math.random() * 20) / 20;
-    const femaleBody = Math.random() < 0.5;
-    onState({
-      ...state,
-      seed: randomSeed(),
-      params: { ...state.params, skinTone, hairColor, height, muscleSize, muscleDefinition, femaleBody },
-    });
+  // A seed IS a character. Rolling one clears every pinned look override so the
+  // new person shows through; the animation choice is kept.
+  const rollCharacter = () => {
+    const kept = Object.fromEntries(Object.entries(state.params).filter(([key]) => !CHARACTER_PARAM_KEYS.includes(key as never)));
+    onState({ ...state, seed: randomSeed(), params: kept });
+  };
+  const resetLook = () => {
+    const kept = Object.fromEntries(Object.entries(state.params).filter(([key]) => !CHARACTER_PARAM_KEYS.includes(key as never)));
+    onState({ ...state, params: kept });
+  };
+  const pinnedLook = Object.keys(state.params).filter(key => CHARACTER_PARAM_KEYS.includes(key as never)).length;
+  const applyPreset = (id: string) => {
+    const preset = CHARACTER_PRESETS.find(p => p.id === id);
+    if (!preset) return;
+    const kept = Object.fromEntries(Object.entries(state.params).filter(([key]) => !CHARACTER_PARAM_KEYS.includes(key as never)));
+    onState({ ...state, seed: preset.seed, params: { ...kept, ...preset.params } });
   };
 
   const rotateCharacter = (direction: -1 | 1) => {
@@ -213,7 +216,7 @@ export function Workbench({
           </div>
         )}
         <ParamPanel
-          schema={resolveSchema(gen, values).filter(spec => !(category === "sprite" && spec.group === "Animation"))}
+          schema={resolveSchema(gen, values, state.seed).filter(spec => !(category === "sprite" && spec.group === "Animation"))}
           values={values}
           compact={category === "sprite"}
           onChange={(key, value) => onState({ ...state, params: { ...state.params, [key]: value } })}
@@ -223,9 +226,29 @@ export function Workbench({
       <section className="stage">
         <div className={`toolbar card ${category === "sprite" ? "character-toolbar" : ""}`}>
           {category === "sprite" ? (
-            <button className="btn" onClick={randomizeCharacter} title="Randomize colours, body frame, height, and muscle settings">
-              <span aria-hidden="true">✦</span> Randomize look
-            </button>
+            <>
+              <select className="preset-select" value="" onChange={(e) => applyPreset(e.target.value)} title="Start from a designed character, then change anything">
+                <option value="">Presets…</option>
+                {CHARACTER_PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+              <label className="seed-label" htmlFor="sprite-seed">Seed</label>
+              <input
+                id="sprite-seed"
+                className="seed-input"
+                value={state.seed}
+                spellCheck={false}
+                onChange={(e) => onState({ ...state, seed: e.target.value })}
+                title="The seed is the character — same seed, same person"
+              />
+              <button className="btn" onClick={rollCharacter} title="Roll a new character (clears pinned look settings)">
+                <span aria-hidden="true">✦</span> Roll
+              </button>
+              {pinnedLook > 0 && (
+                <button className="btn" onClick={resetLook} title="Drop every pinned look setting and show the seed's own character">
+                  Reset look ({pinnedLook})
+                </button>
+              )}
+            </>
           ) : (
             <>
               <label className="seed-label" htmlFor={`${category}-seed`}>Seed</label>

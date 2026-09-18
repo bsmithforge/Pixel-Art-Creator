@@ -115,7 +115,7 @@ describe("mannequin rig", () => {
   it("uses view-specific eyes, heel/toe rotation, soles and arm overlap", () => {
     for (const facing of FACINGS) {
       const neutral = neutralRig(plan, facing);
-      const eyes = bodyLayers(plan, facing, neutral).find(l => l.name === "eyes");
+      const eyes = bodyLayers(plan, facing, neutral).find(l => l.name === "face");
       expect(eyes ? [...eyes.mask.data].filter(Boolean).length : 0).toBe(facing === "front" ? 2 : facing === "side" ? 1 : 0);
     }
     for (const facing of ["front", "back"] as const) {
@@ -201,7 +201,7 @@ describe("mannequin rig", () => {
     for (const muscleSize of [0, 1]) for (const facing of FACINGS) for (const id of RIG_ANIMATION_IDS) {
       for (const frame of rigAnimation(plan, facing, id).frames) {
         const tag = `${muscleSize}/${facing}/${id}/${frame.key}`;
-        const layers = bodyLayers(plan, facing, frame.pose, muscleSize);
+        const layers = bodyLayers(plan, facing, frame.pose, { muscleSize });
         const torso = layers.find(layer => layer.name === "torso")!.mask;
         const neck = layers.find(layer => layer.name === "neck")!.mask;
         expect(overlaps(neck, torso), `${tag}: neck detached`).toBe(true);
@@ -214,8 +214,8 @@ describe("mannequin rig", () => {
   });
   it("muscle size adds mass to the torso, neck, arms, and legs independently of the rig", () => {
     const pose = neutralRig(plan, "front");
-    const lean = bodyLayers(plan, "front", pose, 0);
-    const muscular = bodyLayers(plan, "front", pose, 1);
+    const lean = bodyLayers(plan, "front", pose, { muscleSize: 0 });
+    const muscular = bodyLayers(plan, "front", pose, { muscleSize: 1 });
     const pixels = (layers: ReturnType<typeof bodyLayers>, name: string): number =>
       [...layers.find(layer => layer.name === name)!.mask.data].filter(Boolean).length;
     for (const name of ["torso", "neck", "arm-L", "arm-R", "leg-L", "leg-R"]) {
@@ -229,8 +229,8 @@ describe("mannequin rig", () => {
     };
     const compare = (facing: "front" | "side") => {
       const pose = neutralRig(plan, facing);
-      const male = bodyLayers(plan, facing, pose, 0.6, 0.6, false).find(layer => layer.name === "torso")!.mask;
-      const female = bodyLayers(plan, facing, pose, 0.6, 0.6, true).find(layer => layer.name === "torso")!.mask;
+      const male = bodyLayers(plan, facing, pose, { femaleBody: false }).find(layer => layer.name === "torso")!.mask;
+      const female = bodyLayers(plan, facing, pose, { femaleBody: true }).find(layer => layer.name === "torso")!.mask;
       return { pose, male, female };
     };
     const front = compare("front");
@@ -254,7 +254,7 @@ describe("mannequin rig", () => {
   it("gives the shortest full-muscle female profile a low bust curve without a nipple spike", () => {
     const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);
     const pose = neutralRig(short, "side");
-    const torso = bodyLayers(short, "side", pose, 1, 0.6, true).find(layer => layer.name === "torso")!.mask;
+    const torso = bodyLayers(short, "side", pose, { muscleSize: 1, femaleBody: true }).find(layer => layer.name === "torso")!.mask;
     const right = (y: number): number => {
       const xs = Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
       return Math.max(...xs);
@@ -269,7 +269,7 @@ describe("mannequin rig", () => {
   it("smooths the shortest full-muscle female seat without a single-pixel apex", () => {
     const short = bodyPlanForHeight(MIN_FIGURE_HEIGHT);
     const pose = neutralRig(short, "side");
-    const torso = bodyLayers(short, "side", pose, 1, 0.6, true).find(layer => layer.name === "torso")!.mask;
+    const torso = bodyLayers(short, "side", pose, { muscleSize: 1, femaleBody: true }).find(layer => layer.name === "torso")!.mask;
     const left = (y: number): number => {
       const xs = Array.from({ length: torso.width }, (_, x) => x).filter(x => torso.get(x, y));
       return Math.min(...xs);

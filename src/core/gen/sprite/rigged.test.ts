@@ -3,8 +3,10 @@ import { STYLE_PRESETS } from "../../style/profile";
 import { defaultParams, resolveSchema } from "../types";
 import { characterSprite } from "./index";
 import { FACINGS } from "./facing";
-import { RIG_ANIMATION_IDS } from "./rig";
+import { rigAnimation, RIG_ANIMATION_IDS } from "./rig";
 import { expectOneIsland } from "./testUtil";
+import { bodyLayers, bodyPlanFor, maskOf, unionMask } from "./body";
+import { CHARACTER_PRESETS, characterParams, RANGES, resolveCharacter, rollCharacter } from "./character";
 import { buildSheetAtlas } from "../../../export/spritesheet";
 import { customColorRamp, HAIR_COLORS, SKIN_TONES } from "./appearance";
 
@@ -37,8 +39,12 @@ describe("mannequin generator", () => {
   }
   it("offers only the reduced scope and hides locomotion frame counts for idle/jump", () => {
     expect(Object.keys(defaultParams(characterSprite))).toEqual([
-      "skinTone", "hairColor", "femaleBody", "height", "muscleSize", "muscleDefinition", "facing", "animation", "frames",
+      "skinTone", "hairStyle", "hairColor", "femaleBody", "height", "muscleSize", "muscleDefinition", "chestToGut",
+      "shoulderWidth", "armLength", "legLength", "eyes", "brow", "mouth", "jaw", "facing", "animation", "frames",
     ]);
+    // Basics stay short: everything about build and face is tucked under Advanced.
+    const basics = resolveSchema(characterSprite, {}, "s").filter(p => !p.advanced && p.group !== "Animation").map(p => p.key);
+    expect(basics).toEqual(["skinTone", "hairStyle", "hairColor", "femaleBody"]);
     for (const animation of ["idle", "jump"]) expect(resolveSchema(characterSprite, { animation }).some(p => p.key === "frames")).toBe(false);
   });
   it("ignores removed recipe parameters and falls back safely", () => {
@@ -69,12 +75,14 @@ describe("mannequin generator", () => {
     const before = JSON.stringify(style);
     const base = characterSprite.generate("s", { skinTone: "medium", hairColor: "espresso" }, style);
     const changed = characterSprite.generate("s", { skinTone: "dark", hairColor: "golden" }, style);
+    // Colour choices re-map ramps only: identical indices, different table.
     expect(changed.composed.data).toEqual(base.composed.data);
     expect(changed.palette!.table).not.toEqual(base.palette!.table);
     expect(JSON.stringify(style)).toBe(before);
 
+    // An unknown choice falls back to what the seed rolled, not to a fixed default.
     const fallback = characterSprite.generate("s", { skinTone: "not-a-tone", hairColor: "not-a-colour" }, style);
-    expect(fallback.palette!.table).toEqual(base.palette!.table);
+    expect(fallback.palette!.table).toEqual(characterSprite.generate("s", {}, style).palette!.table);
 
     const customSchema = resolveSchema(characterSprite, { skinTone: "custom", hairColor: "custom" });
     expect(customSchema.find(param => param.key === "skinCustomColor")?.type).toBe("color");
@@ -90,8 +98,8 @@ describe("mannequin generator", () => {
     const schema = resolveSchema(characterSprite, {});
     const sizeSpec = schema.find(param => param.key === "muscleSize")!;
     const definitionSpec = schema.find(param => param.key === "muscleDefinition")!;
-    expect(sizeSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, default: 0.6 });
-    expect(definitionSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, default: 0.6 });
+    expect(sizeSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, advanced: true });
+    expect(definitionSpec).toMatchObject({ type: "float", min: 0, max: 1, step: 0.05, advanced: true });
 
     const soft = characterSprite.generate("s", { animation: "idle", muscleDefinition: 0 }, style);
     const defined = characterSprite.generate("s", { animation: "idle", muscleDefinition: 1 }, style);
@@ -110,7 +118,7 @@ describe("mannequin generator", () => {
   });
   it("offers grounded integer height without changing the export cell", () => {
     const spec = resolveSchema(characterSprite, {}).find(param => param.key === "height")!;
-    expect(spec).toMatchObject({ type: "int", min: 34, max: 44, step: 1, default: 40 });
+    expect(spec).toMatchObject({ type: "int", min: 34, max: 44, step: 1, advanced: true });
     const short = characterSprite.generate("s", { animation: "idle", height: 34 }, style);
     const tall = characterSprite.generate("s", { animation: "idle", height: 44 }, style);
     expect([short.width, short.height]).toEqual([32, 48]);
@@ -127,11 +135,39 @@ describe("mannequin generator", () => {
   it("offers explicit male/female body-shape states", () => {
     const spec = resolveSchema(characterSprite, {}).find(param => param.key === "femaleBody")!;
     expect(spec).toMatchObject({
-      type: "toggle", default: false, toggleLabels: { off: "Male", on: "Female" },
+      type: "toggle", toggleLabels: { off: "Male", on: "Female" },
       toggleIcons: { off: "mars", on: "venus" },
     });
     const male = characterSprite.generate("s", { animation: "idle", femaleBody: false }, style);
     const female = characterSprite.generate("s", { animation: "idle", femaleBody: true }, style);
     expect(female.composed.data).not.toEqual(male.composed.data);
+  });
+  it("rolls a different character per seed, pins overrides on top, and re-targets poses for every build", () => {
+    const seeds = Array.from({ length: 24 }, (_, i) => `cast-${i}`);
+    const rolls = seeds.map(rollCharacter);
+    expect(new Set(rolls.map(c => JSON.stringify(c))).size).toBe(seeds.length);
+    expect(new Set(rolls.map(c => c.hairStyle)).size).toBeGreaterThan(3);
+    expect(new Set(rolls.map(c => c.height)).size).toBeGreaterThan(3);
+    expect(rollCharacter("cast-1")).toEqual(rollCharacter("cast-1"));
+    // Untouched controls follow the seed; a touched one is pinned.
+    expect(defaultParams(characterSprite, {}, "cast-1").hairStyle).toBe(rollCharacter("cast-1").hairStyle);
+    expect(resolveCharacter("cast-1", { hairStyle: "bald", legLength: 1.15 })).toMatchObject({ hairStyle: "bald", legLength: 1.15 });
+    expect(resolveCharacter("cast-1", { legLength: 9 }).legLength).toBe(RANGES.legLength.max);
+    for (const preset of CHARACTER_PRESETS) {
+      expect(characterParams(resolveCharacter(preset.seed, preset.params))).toMatchObject(preset.params);
+    }
+    // Every rolled build keeps every pose reachable and its body in one piece.
+    for (const seed of seeds.slice(0, 12)) for (const facing of FACINGS) for (const animation of RIG_ANIMATION_IDS) {
+      const c = resolveCharacter(seed, {});
+      const plan = bodyPlanFor(c);
+      for (const frame of rigAnimation(plan, facing, animation).frames) {
+        // Contact frames are authored at the reach limit; on re-targeted builds
+        // the integer bob can leave them up to a pixel over, which rounds away.
+        expect(Math.max(...frame.pose.reachErrors), `${seed}/${facing}/${animation}/${frame.key}`).toBeLessThanOrEqual(1);
+        const mask = maskOf(plan);
+        for (const layer of bodyLayers(plan, facing, frame.pose, c)) unionMask(mask, layer.mask);
+        expectOneIsland(mask, `${seed}/${facing}/${animation}/${frame.key}`);
+      }
+    }
   });
 });

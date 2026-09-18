@@ -2,7 +2,7 @@
 
 import { Palette, resampleRamp } from "../../palette";
 import type { StyleProfile } from "../../style/profile";
-import { bodyLayers, type BodyPlan, type RasterLayer } from "./body";
+import { bodyLayers, type BodyLook, type BodyPlan, type RasterLayer } from "./body";
 import { FORM_IDS, MaterialBuffer } from "./material";
 import type { RigFrame } from "./rig";
 import { aaPass, contactShade, formShade, outlinePass, resolve, spriteLight, type SpriteRenderSpec } from "./shade";
@@ -26,9 +26,7 @@ export function renderRiggedFrame(
   facing: Facing,
   frame: RigFrame,
   style: StyleProfile,
-  muscleSize = 0.6,
-  muscleDefinition = 0.6,
-  femaleBody = false,
+  look: BodyLook = {},
 ): RiggedRenderResult {
   const palette = new Palette(style.ramps.map(ramp =>
     ramp.colors.length <= 1 ? ramp : { name: ramp.name, colors: resampleRamp(ramp.colors, RENDER_SPEC.shades) },
@@ -36,10 +34,10 @@ export function renderRiggedFrame(
   const rampNames = style.ramps.map((r) => r.name);
   const rampIndex = new Map(rampNames.map((name, index) => [name, index + 1]));
   const light = spriteLight(style);
-  const layers = bodyLayers(plan, facing, frame.pose, muscleSize, muscleDefinition, femaleBody);
+  const layers = bodyLayers(plan, facing, frame.pose, look);
   const composed = new MaterialBuffer(plan.cellW, plan.cellH);
 
-  layers.filter(layer => layer.name !== "eyes").forEach((layer, index) => {
+  layers.filter(layer => layer.name !== "face").forEach((layer, index) => {
     const part = rasterLayer(layer, index + 1, style, rampIndex);
     formShade(part, { ...RENDER_SPEC, minFormWidth: 5 }, light, FORM_IDS[layer.form]);
     composed.blit(part, 0, 0);
@@ -51,7 +49,7 @@ export function renderRiggedFrame(
   aaPass(composed, RENDER_SPEC);
   const buffer = resolve(composed, palette, rampNames);
   // Eyes are marks on skin, not protruding objects casting contact shadows.
-  const eyes = layers.find(layer => layer.name === "eyes");
+  const eyes = layers.find(layer => layer.name === "face");
   if (eyes) for (let i = 0; i < eyes.mask.data.length; i++) {
     if (eyes.mask.data[i]) buffer.data[i] = palette.index(style.roles.ink, 0);
   }

@@ -1,4 +1,4 @@
-import { BODY_JOINTS, BODY_PLAN, type BodyPlan, type BodyPose, type FootAttitude, type Point3 } from "./body";
+import { BODY_JOINTS, type BodyPlan, type BodyPose, type FootAttitude, type Point3 } from "./body";
 import type { Facing } from "./facing";
 import type { FrameGuides } from "../types";
 import { walkCycle } from "./poses/walk";
@@ -62,6 +62,9 @@ export function solveTwoBone(origin: Vec, target: Vec, l1: number, l2: number, b
   };
 }
 
+/** Limb length (two segments) the pose tables were authored against. */
+export const REFERENCE_LIMB = 14;
+
 export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyPose {
   const cx = plan.centerX;
   // Round x AWAY from the centre line so a left joint and its mirror land on
@@ -71,7 +74,11 @@ export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyP
   const shoulderY = plan.top + plan.headH + plan.neckH;
   const hipY = shoulderY + plan.trunkH - 1;
   const ankleY = plan.soleY - 2;
-  const [rx, ry] = spec.root;
+  // The bob is a fraction of the stride, so it scales with the legs like the
+  // stride does (rounded, so the reference build is untouched).
+  const legScale = (plan.thighH + plan.shinH) / REFERENCE_LIMB;
+  const [rx, rawRy] = spec.root;
+  const ry = Math.sign(rawRy) * Math.round(Math.abs(rawRy) * legScale);
   const [tx, ty] = spec.chest ?? [0, 0];
   const [hx, hy] = spec.head ?? [0, 0];
   const pose = {
@@ -104,11 +111,16 @@ export function solvePose(plan: BodyPlan, facing: Facing, spec: PoseSpec): BodyP
         : p(shoulderX + rx + tx, shoulderY + ry + ty, z);
       // Legs are anchored to the ground: the root bob never drags a planted
       // foot with it. Arms hang from the body and follow the shoulders.
-      const target: Vec = kind === "leg"
-        ? [hipX + outward * key.end[0], ankleY + key.end[1]]
-        : [origin.x + outward * key.end[0], origin.y + key.end[1]];
       const l1 = kind === "leg" ? plan.thighH : plan.upperArmH;
       const l2 = kind === "leg" ? plan.shinH : plan.forearmH;
+      // Tables are authored against the 40px reference (14px legs and arms).
+      // Targets scale with the limb they belong to, so a long-legged or
+      // short-armed build keeps the same stride and swing by construction.
+      const scale = (l1 + l2) / REFERENCE_LIMB;
+      const target: Vec = kind === "leg"
+        ? [hipX + outward * key.end[0] * scale, ankleY + key.end[1] * scale]
+        // Arms raised overhead on a tall build stop one row inside the cell.
+        : [origin.x + outward * key.end[0] * scale, Math.max(1, origin.y + key.end[1] * scale)];
       const reach = key.reach === "fit"
         ? Math.min(1, Math.hypot(target[0] - origin.x, target[1] - origin.y) / (l1 + l2))
         : key.reach ?? 1;
@@ -158,51 +170,11 @@ export function reduceCycle(frames: RigFrame[], count: 6 | 4): RigFrame[] {
   return indices.map((index, i) => ({ ...frames[index], ms: Math.round((i + 1) * duration / count) - Math.round(i * duration / count) }));
 }
 
-/** Scale authored limb gestures with the selected stature, keeping 1px cues visible. */
-function scaleSpecsForPlan(specs: PoseSpec[], plan: BodyPlan): PoseSpec[] {
-  const baseArm = BODY_PLAN.upperArmH + BODY_PLAN.forearmH;
-  const arm = plan.upperArmH + plan.forearmH;
-  const baseLeg = BODY_PLAN.thighH + BODY_PLAN.shinH;
-  const leg = plan.thighH + plan.shinH;
-  const component = (value: number, scale: number): number => value === 0
-    ? 0
-    : Math.sign(value) * Math.max(1, Math.round(Math.abs(value) * scale));
-  const scaleLimb = (key: LimbKey, kind: "arm" | "leg"): LimbKey => {
-    const scale = kind === "arm" ? arm / baseArm : leg / baseLeg;
-    // Short limbs reduce wide gestures to stay reachable; tall limbs retain
-    // the authored horizontal stride so height does not also become speed.
-    const horizontalScale = Math.min(1, scale);
-    const out: LimbKey = { ...key, end: [component(key.end[0], horizontalScale), component(key.end[1], scale)] };
-    if (key.joint) {
-      const jointYScale = kind === "arm"
-        ? plan.upperArmH / BODY_PLAN.upperArmH
-        : plan.thighH / BODY_PLAN.thighH;
-      out.joint = [component(key.joint[0], horizontalScale), component(key.joint[1], jointYScale)];
-    }
-    return out;
-  };
-  return specs.map(spec => {
-    const shoulderY = plan.top + plan.headH + plan.neckH + spec.root[1] + (spec.chest?.[1] ?? 0);
-    const armInCell = (key: LimbKey): LimbKey => {
-      const scaled = scaleLimb(key, "arm");
-      return { ...scaled, end: [scaled.end[0], Math.max(scaled.end[1], -shoulderY)] };
-    };
-    return {
-      ...spec,
-      legL: scaleLimb(spec.legL, "leg"),
-      legR: scaleLimb(spec.legR, "leg"),
-      armL: armInCell(spec.armL),
-      armR: armInCell(spec.armR),
-    };
-  });
-}
-
 export function rigAnimation(plan: BodyPlan, facing: Facing, id: RigAnimationId, count: 8 | 6 | 4 = 8): RigAnimation {
   const authored = id === "walk" ? expandCycle(walkCycle(facing), facing)
     : id === "run" ? expandCycle(runCycle(facing), facing)
     : id === "idle" ? idlePoses(facing) : jumpPoses(facing);
-  const specs = scaleSpecsForPlan(authored, plan);
-  const frames = specs.map(spec => ({ pose: solvePose(plan, facing, spec), key: spec.id, label: spec.label, ms: spec.ms, spec }));
+  const frames = authored.map(spec => ({ pose: solvePose(plan, facing, spec), key: spec.id, label: spec.label, ms: spec.ms, spec }));
   return { id, loop: id !== "jump", frames: (id === "walk" || id === "run") && count !== 8 ? reduceCycle(frames, count) : frames };
 }
 

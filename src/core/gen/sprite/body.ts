@@ -2,6 +2,7 @@ import { PixelBuffer } from "../../pixelbuffer";
 import type { Role } from "../../style/profile";
 import type { Facing } from "./facing";
 import type { Form } from "./material";
+import type { Face, HairStyle } from "./character";
 
 export type FootAttitude = "flat" | "heel" | "toe" | "lift" | "plant" | "sole";
 
@@ -91,17 +92,38 @@ export const MAX_FIGURE_HEIGHT = 44;
  * fractional pixel stature would only make adjacent slider values alias.
  */
 export function bodyPlanForHeight(value: number): BodyPlan {
-  const requested = Number.isFinite(value) ? Math.round(value) : BODY_PLAN.figureH;
+  return bodyPlanFor({ height: value });
+}
+
+/**
+ * The ratios a character can vary. All are multipliers on the reference
+ * 40px figure so the pose tables, authored against that reference, re-target
+ * by scaling (see `solvePose`).
+ */
+export interface BodyRatios {
+  height: number;
+  /** Legs' share of the height, ×0.85–1.15; the trunk absorbs the difference. */
+  legLength?: number;
+  /** Both arm segments, ×0.85–1.15. */
+  armLength?: number;
+  /** Shoulder span, ×0.85–1.15. */
+  shoulderWidth?: number;
+}
+
+export function bodyPlanFor(ratios: BodyRatios): BodyPlan {
+  const requested = Number.isFinite(ratios.height) ? Math.round(ratios.height) : BODY_PLAN.figureH;
   const figureH = Math.max(MIN_FIGURE_HEIGHT, Math.min(MAX_FIGURE_HEIGHT, requested));
   const headH = Math.round(figureH / 5);
   const neckH = 2;
-  const legH = Math.round(figureH * 0.4);
-  const trunkH = figureH - headH - neckH - legH;
-  const legSegments = legH - 2;
+  const legH = Math.round(figureH * 0.4 * (ratios.legLength ?? 1));
+  const trunkH = Math.max(10, figureH - headH - neckH - legH);
+  const legSegments = figureH - headH - neckH - trunkH - 2;
   const thighH = Math.floor(legSegments / 2);
   const shinH = legSegments - thighH;
-  const upperArmH = Math.floor(trunkH / 2);
-  const forearmH = trunkH - upperArmH;
+  const armTotal = Math.round(trunkH * (ratios.armLength ?? 1));
+  const upperArmH = Math.floor(armTotal / 2);
+  const forearmH = armTotal - upperArmH;
+  const shoulderW = 2 * Math.round(BODY_PLAN.shoulderW * (ratios.shoulderWidth ?? 1) / 2);
   return {
     ...BODY_PLAN,
     figureH,
@@ -109,11 +131,12 @@ export function bodyPlanForHeight(value: number): BodyPlan {
     headH,
     neckH,
     trunkH,
-    legH,
+    legH: thighH + shinH + 2,
     upperArmH,
     forearmH,
     thighH,
     shinH,
+    shoulderW: Math.max(BODY_PLAN.headW + 2, Math.min(20, shoulderW)),
   };
 }
 
@@ -266,19 +289,31 @@ export function fillTaperedMassMask(
  * fists, and a jaw under a hair mass. Muscle definition at this size is a
  * few placed dark pixels (pecs, navel, knees), never gradients.
  */
+export interface BodyLook {
+  muscleSize?: number;
+  muscleDefinition?: number;
+  femaleBody?: boolean;
+  /** 0 gut, 0.5 straight, 1 deep V. */
+  chestToGut?: number;
+  hairStyle?: HairStyle;
+  face?: Face;
+}
+
 export function bodyLayers(
   plan: BodyPlan,
   facing: Facing,
   pose: BodyPose,
-  muscleSize = 0.6,
-  muscleDefinition = 0.6,
-  femaleBody = false,
+  look: BodyLook = {},
 ): RasterLayer[] {
   const layers: RasterLayer[] = [];
   const side = facing === "side";
   const cx = plan.centerX;
-  const muscle = clamp01(muscleSize);
-  const definition = clamp01(muscleDefinition);
+  const muscle = clamp01(look.muscleSize ?? 0.6);
+  const definition = clamp01(look.muscleDefinition ?? 0.6);
+  const femaleBody = look.femaleBody ?? false;
+  const chestToGut = clamp01(look.chestToGut ?? 0.75);
+  const hairStyle: HairStyle = look.hairStyle ?? "short";
+  const face: Face = look.face ?? { eyes: "dot", brow: "none", mouth: "none", jaw: "square" };
   const add = (name: string, role: Role, tone: number, depth: number, form: Form, mask: PixelBuffer): void => {
     layers.push({ name, role, tone, depth, form, mask });
   };
@@ -356,7 +391,9 @@ export function bodyLayers(
   const upperTrunkW = 9 + Math.round(2 * muscle);
   const baseChestW = 12 + Math.round(3 * muscle);
   const maleChestW = baseChestW - 1;
-  const waistW = 8 + Math.round(2 * muscle);
+  // Chest-to-gut: 1 pulls the waist 4px under the chest (deep V), 0.5 leaves
+  // it 2px under, 0 pushes the belly a pixel PAST the chest — a gut.
+  const waistW = Math.max(6, Math.round(baseChestW - 1 + 1 - 5 * chestToGut));
   const pelvisW = 10 + Math.round(muscle) + (femaleBody ? 1 : -1);
   const frontWidths = (t: number, row: number): number => {
     if (t < 0.08) return upperTrunkW;                  // under the trapezius; deltoids widen it
@@ -371,7 +408,7 @@ export function bodyLayers(
   };
   const baseSideChestW = 8 + Math.round(2 * muscle);
   const maleSideChestW = baseSideChestW - 1;
-  const sideWaistW = 7 + Math.round(2 * muscle);
+  const sideWaistW = Math.max(6, Math.round(baseSideChestW + 1 - 3 * chestToGut));
   const baseSidePelvisW = 8 + Math.round(2 * muscle);
   const sideWidths = (t: number): number => {
     if (t < 0.08) return maleSideChestW;
@@ -469,48 +506,101 @@ export function bodyLayers(
     add(`hand-${sideId}`, "skin", z < 0 ? 0.4 : 0.56, z < 0 ? 17 : 47, "flat", fist);
   }
 
-  // ---- head: cranium, jaw, hair mass, eyes ----
+  // ---- head: cranium, jaw, hair, face ----
   const head = maskOf(plan);
   const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
-  // Widest at the eye line, jaw narrowing to a square chin; profile carries the
-  // face forward on the lower rows.
-  const baseRows = side ? [5, 7, 8, 8, 8, 7, 6, 4] : [5, 7, 9, 9, 9, 8, 7, 5];
+  // Widest at the eye line; the jaw either stays square to a broad chin or
+  // narrows two pixels earlier. Profile carries the face forward low down.
+  const baseRows = side
+    ? face.jaw === "narrow" ? [5, 7, 8, 8, 8, 7, 5, 3] : [5, 7, 8, 8, 8, 7, 6, 4]
+    : face.jaw === "narrow" ? [5, 7, 9, 9, 9, 7, 5, 3] : [5, 7, 9, 9, 9, 8, 7, 5];
   const rows = Array.from({ length: plan.headH }, (_, row) =>
     baseRows[Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1))]);
-  rows.forEach((width, row) => {
+  const rowLeft = (row: number): number => {
     const hx = pose.head.x + (side && row >= 3 ? 1 : 0);
-    fillRectMask(head, hx - Math.floor((width - 1) / 2), top + row, hx - Math.floor((width - 1) / 2) + width - 1, top + row);
-  });
+    return hx - Math.floor((rows[row] - 1) / 2);
+  };
+  rows.forEach((width, row) => fillRectMask(head, rowLeft(row), top + row, rowLeft(row) + width - 1, top + row));
   add("head", "skin", 0.62, 60, "sphere", head);
 
+  // Hair is a silhouette decision, drawn per style and per facing: what the
+  // crown does, whether it drops past the jaw, and what hangs off the back.
   const hair = maskOf(plan);
-  if (side) {
-    // Swept back: covers the crown and the back two-thirds of the skull.
-    for (let row = 0; row < 5; row++) {
-      const w = rows[row];
-      const hx = pose.head.x + (row >= 3 ? 1 : 0);
-      const left = hx - Math.floor((w - 1) / 2) - (row >= 1 && row <= 3 ? 1 : 0);
-      const right = row < 2 ? left + w : left + Math.ceil(w * 0.55);
-      fillRectMask(hair, left, top + row, right, top + row);
-    }
-  } else {
-    for (let row = 0; row < 4; row++) {
-      const w = rows[row] + (row >= 1 && row <= 2 ? 2 : 0);
-      const left = pose.head.x - Math.floor((w - 1) / 2);
+  const hx = pose.head.x;
+  const eyeRow = top + Math.round(plan.headH * 0.5);
+  const cap = (extra: number, rowsDown: number): void => {
+    for (let row = 0; row < rowsDown; row++) {
+      const w = rows[row] + (row >= 1 && row < rowsDown ? extra : 0);
+      const left = (side ? hx + (row >= 3 ? 1 : 0) : hx) - Math.floor((w - 1) / 2);
       fillRectMask(hair, left, top + row, left + w - 1, top + row);
     }
-    // Temples down to the eye line; the whole back of the head from behind.
-    if (facing === "back") fillRectMask(hair, pose.head.x - 4, top + 4, pose.head.x + 4, top + 5);
-    else { fillRectMask(hair, pose.head.x - 5, top + 3, pose.head.x - 4, top + 5); fillRectMask(hair, pose.head.x + 4, top + 3, pose.head.x + 5, top + 5); }
+  };
+  const temples = (down: number): void => {
+    if (side) fillRectMask(hair, rowLeft(3) - 1, top + 3, rowLeft(3) + 1, top + down);
+    else if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + down);
+    else { fillRectMask(hair, hx - 5, top + 3, hx - 4, top + down); fillRectMask(hair, hx + 4, top + 3, hx + 5, top + down); }
+  };
+  switch (hairStyle) {
+    case "bald":
+      break;
+    case "short":
+      cap(0, 3);
+      if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + 4);
+      break;
+    case "swept":
+      cap(2, 4);
+      temples(4);
+      if (side) fillRectMask(hair, rowLeft(2) - 2, top + 1, rowLeft(2), top + 5);   // volume swept behind
+      break;
+    case "spiky":
+      cap(2, 3);
+      {
+        // Spikes root on the cap's own top row (every other column of it) so
+        // none can float; the tallest stands on the middle spike.
+        const capLeft = (side ? hx : hx) - Math.floor((rows[0] - 1) / 2);
+        const cols: number[] = [];
+        for (let x = capLeft; x <= capLeft + rows[0] - 1; x += 2) { hair.set(x, top - 1, 1); cols.push(x); }
+        hair.set(cols[Math.floor(cols.length / 2)], top - 2, 1);
+      }
+      break;
+    case "long":
+      cap(2, 4);
+      temples(eyeRow - top + 2);
+      // Falls to the shoulders: down the sides in front, the whole back from behind.
+      if (facing === "back") fillRectMask(hair, hx - 4, top + 3, hx + 4, top + plan.headH + 3);
+      else if (side) fillRectMask(hair, rowLeft(3) - 2, top + 3, rowLeft(3) + 1, top + plan.headH + 3);
+      else { fillRectMask(hair, hx - 5, top + 3, hx - 4, top + plan.headH + 2); fillRectMask(hair, hx + 4, top + 3, hx + 5, top + plan.headH + 2); }
+      break;
+    case "ponytail":
+      cap(0, 3);
+      if (facing === "back") { fillRectMask(hair, hx - 4, top + 3, hx + 4, top + 4); fillRectMask(hair, hx - 1, top + 5, hx + 1, top + plan.headH + 4); }
+      else if (side) fillRectMask(hair, rowLeft(2) - 2, top + 2, rowLeft(2) - 1, top + plan.headH + 3);
+      break;
+    case "mohawk":
+      // A three-wide crest standing two pixels proud of the crown; from the
+      // side it runs front to back.
+      if (side) fillRectMask(hair, rowLeft(0) - 1, top - 2, rowLeft(0) + rows[0], top + 1);
+      else fillRectMask(hair, hx - 1, top - 2, hx + 1, top + 1);
+      break;
   }
   add("hair", "hair", 0.6, 64, "sphere", hair);
 
   if (facing !== "back") {
-    const eyes = maskOf(plan);
-    const y = top + Math.round(plan.headH * 0.5);
-    if (facing === "front") { eyes.set(pose.head.x - 2, y, 1); eyes.set(pose.head.x + 2, y, 1); }
-    else eyes.set(pose.head.x + 3, y, 1);
-    add("eyes", "ink", 0, 66, "flat", eyes);
+    const ink = maskOf(plan);
+    const y = eyeRow;
+    // Eyes: dot = 1px, wide = 2px, narrow = 2px under a lid row (a squint).
+    const eyeW = face.eyes === "dot" ? 1 : 2;
+    if (facing === "front") {
+      fillRectMask(ink, hx - 2 - (eyeW - 1), y, hx - 2, y);
+      fillRectMask(ink, hx + 2, y, hx + 2 + (eyeW - 1), y);
+      if (face.eyes === "narrow" || face.brow === "flat") { fillRectMask(ink, hx - 3, y - 1, hx - 2, y - 1); fillRectMask(ink, hx + 2, y - 1, hx + 3, y - 1); }
+      if (face.brow === "angled") { ink.set(hx - 3, y - 1, 1); ink.set(hx - 2, y - 2, 1); ink.set(hx + 3, y - 1, 1); ink.set(hx + 2, y - 2, 1); }
+    } else {
+      const ex = hx + 3;
+      fillRectMask(ink, ex - (eyeW - 1), y, ex, y);
+      if (face.eyes === "narrow" || face.brow !== "none") ink.set(ex, y - 1, 1);
+    }
+    add("face", "ink", 0, 66, "flat", ink);
   }
 
   // ---- placed definition: a few dark pixels on the part itself, never gradients ----
