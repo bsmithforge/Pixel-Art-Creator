@@ -45,7 +45,7 @@ export const HAIR_PRESETS: { id: string; label: string; hair: Hair | null }[] = 
   { id: "buzz", label: "Buzz cut", hair: { length: 0, volume: 0, fringe: "straight", fringeDrop: 0, sweep: 0, top: "flat", sideLocks: 0, tail: "none", shine: false } },
   { id: "crop", label: "Short crop", hair: { length: 1, volume: 1, fringe: "straight", fringeDrop: 1, sweep: 0, top: "round", sideLocks: 0, tail: "none", shine: true } },
   { id: "swept", label: "Swept", hair: { length: 1, volume: 1, fringe: "swept", fringeDrop: 2, sweep: 1, top: "round", sideLocks: 1, tail: "none", shine: true } },
-  { id: "spiky", label: "Spiky", hair: { length: 1, volume: 1, fringe: "jagged", fringeDrop: 1, sweep: 0, top: "spiky", sideLocks: 0, tail: "none", shine: true } },
+  { id: "spiky", label: "Spiky", hair: { length: 1, volume: 2, fringe: "jagged", fringeDrop: 2, sweep: 0, top: "spiky", sideLocks: 0, tail: "none", shine: true } },
   { id: "bob", label: "Bob", hair: { length: 2, volume: 1, fringe: "straight", fringeDrop: 2, sweep: 0, top: "round", sideLocks: 2, tail: "none", shine: true } },
   { id: "curtains", label: "Curtains", hair: { length: 2, volume: 1, fringe: "parted", fringeDrop: 3, sweep: 0, top: "flat", sideLocks: 1, tail: "none", shine: true } },
   { id: "long", label: "Long", hair: { length: 4, volume: 1, fringe: "swept", fringeDrop: 2, sweep: -1, top: "round", sideLocks: 2, tail: "none", shine: true } },

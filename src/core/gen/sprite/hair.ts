@@ -155,26 +155,32 @@ export function hairLayers(
     else fillRectMask(mask, centreX - 1, crownTop - rise, centreX + 1, crownTop);
   }
   if (hair.top === "spiky") {
-    // A rippled mass, not antennae: the crown rises two rows everywhere and
-    // three on wide-based teeth (period four, two columns at the peak), so
-    // the outline reads jagged while staying one mass. Profile teeth lean
-    // toward the nape. Side teeth are two-pixel nubs ON the mass edge.
+    // Big serrations on a mass (Crono, not a crown): a sawtooth skyline with
+    // a six-column period — heights 1,2,3,4,3,2 — so each spike is five wide
+    // at the base, four tall, and neighbours overlap at their bases with no
+    // valley reaching the skull. Outer spikes lean outward; in profile every
+    // spike rakes back toward the nape. Sideways spikes at the temples.
     const l = rowLeft(0) - vol;
     const r = right(0) + vol;
-    for (let x = l - 1; x <= r + 1; x++) {
-      const phase = ((x - l) % 4 + 4) % 4;
-      const height = Math.min(crownRoom, x === l - 1 || x === r + 1 ? 1 : [2, 3, 3, 2][phase]);
-      for (let i = 1; i <= height; i++) set(x - (side && i > 1 ? 1 : 0), crownTop - i);
+    const period = 6;
+    const skyline = [1, 2, 3, 4, 3, 2];
+    const mid = (l + r) / 2;
+    for (let x = l; x <= r; x++) {
+      const phase = ((x - l + 1) % period + period) % period;
+      const height = Math.min(crownRoom, skyline[phase]);
+      const lean = side ? -1 : x < mid - 2 ? -1 : x > mid + 2 ? 1 : 0;
+      for (let i = 1; i <= height; i++) set(x + lean * Math.floor((i - 1) / 2), crownTop - i);
     }
+    // Temple spikes: a sideways triangle three long, two thick at the base.
     const v = Math.min(vol, 1);
-    for (const row of [1, 3]) {
-      if (side) {
-        if (mask.get(rowLeft(row) - v, top + row)) hline(rowLeft(row) - 2 - v, rowLeft(row) - 1 - v, top + row);
-      } else {
-        if (mask.get(rowLeft(row) - v, top + row)) hline(rowLeft(row) - 2 - v, rowLeft(row) - 1 - v, top + row);
-        if (mask.get(right(row) + v, top + row)) hline(right(row) + 1 + v, right(row) + 2 + v, top + row);
-      }
-    }
+    const temple = (row: number, edge: number, dir: number): void => {
+      if (!mask.get(edge, top + row)) return;
+      hline(edge + dir, edge + 3 * dir, top + row);
+      hline(edge + dir, edge + 2 * dir, top + row + 1);
+      set(edge + dir, top + row - 1);
+    };
+    if (side) { temple(1, rowLeft(1) - v, -1); temple(4, rowLeft(4) - v, -1); }
+    else { temple(1, rowLeft(1) - v, -1); temple(1, right(1) + v, 1); }
   }
 
   // 5. Side locks in front of the ears.
