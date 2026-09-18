@@ -21,9 +21,18 @@ export const HAIR_STYLES = [
 ] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number]["id"];
 
-export const EYE_STYLES = ["dot", "wide", "narrow"] as const;
-export const BROW_STYLES = ["none", "flat", "angled"] as const;
-export const MOUTH_STYLES = ["none"] as const;
+/**
+ * Face marks at a 9×8 head, per the small-sprite references (Sandro Maglione
+ * "Pixel art eyes", Pixnote character guide, Derek Yu): eyes are a single
+ * pixel, a two-pixel vertical stack (the 16-bit standard), a 2×2 with a light
+ * top row, or a two-pixel horizontal line (reads older / unimpressed); a brow
+ * is one dark pixel above the eye; a mouth is at most a straight 1–2px line
+ * (never a curve); there is no nose; hair carries identity, so the eye line
+ * sits in the same place on every head.
+ */
+export const EYE_STYLES = ["dot", "stacked", "lit", "line"] as const;
+export const BROW_STYLES = ["none", "flat"] as const;
+export const MOUTH_STYLES = ["none", "line"] as const;
 export const JAW_STYLES = ["square", "narrow"] as const;
 
 export interface Face {
@@ -95,7 +104,7 @@ export function rollCharacter(seed: string): Character {
     face: {
       eyes: pick(EYE_STYLES, "eyes"),
       brow: pick(BROW_STYLES, "brow"),
-      mouth: pick(MOUTH_STYLES, "mouth"),
+      mouth: rng.sub("mouth").chance(0.35) ? "line" : "none",
       jaw: female ? (rng.sub("jaw").chance(0.7) ? "narrow" : "square") : pick(JAW_STYLES, "jaw"),
     },
   };
@@ -159,10 +168,10 @@ export interface CharacterPreset {
 }
 
 export const CHARACTER_PRESETS: CharacterPreset[] = [
-  { id: "knight", label: "Knight", seed: "knight-oath", params: { femaleBody: false, muscleSize: 0.8, chestToGut: 0.85, shoulderWidth: 1.1, hairStyle: "short", jaw: "square" } },
-  { id: "ranger", label: "Ranger", seed: "ranger-pine", params: { femaleBody: true, muscleSize: 0.45, legLength: 1.1, armLength: 1.05, hairStyle: "ponytail", eyes: "narrow" } },
-  { id: "brawler", label: "Brawler", seed: "brawler-iron", params: { femaleBody: false, muscleSize: 1, chestToGut: 0.35, shoulderWidth: 1.15, height: 42, hairStyle: "bald", brow: "angled" } },
-  { id: "rogue", label: "Rogue", seed: "rogue-ash", params: { muscleSize: 0.3, chestToGut: 0.7, height: 38, armLength: 1.1, hairStyle: "swept", eyes: "narrow" } },
+  { id: "knight", label: "Knight", seed: "knight-oath", params: { femaleBody: false, muscleSize: 0.8, chestToGut: 0.85, shoulderWidth: 1.1, hairStyle: "short", jaw: "square", eyes: "stacked" } },
+  { id: "ranger", label: "Ranger", seed: "ranger-pine", params: { femaleBody: true, muscleSize: 0.45, legLength: 1.1, armLength: 1.05, hairStyle: "ponytail", eyes: "line" } },
+  { id: "brawler", label: "Brawler", seed: "brawler-iron", params: { femaleBody: false, muscleSize: 1, chestToGut: 0.35, shoulderWidth: 1.15, height: 42, hairStyle: "bald", brow: "flat", mouth: "line" } },
+  { id: "rogue", label: "Rogue", seed: "rogue-ash", params: { muscleSize: 0.3, chestToGut: 0.7, height: 38, armLength: 1.1, hairStyle: "swept", eyes: "line", mouth: "line" } },
   { id: "sage", label: "Sage", seed: "sage-silver", params: { muscleSize: 0.15, muscleDefinition: 0.2, chestToGut: 0.4, height: 40, hairColor: "silver", hairStyle: "long", brow: "flat" } },
-  { id: "berserker", label: "Berserker", seed: "berserker-red", params: { femaleBody: false, muscleSize: 0.9, chestToGut: 0.6, height: 44, hairColor: "auburn", hairStyle: "mohawk", brow: "angled" } },
+  { id: "berserker", label: "Berserker", seed: "berserker-red", params: { femaleBody: false, muscleSize: 0.9, chestToGut: 0.6, height: 44, hairColor: "auburn", hairStyle: "mohawk", brow: "flat" } },
 ];

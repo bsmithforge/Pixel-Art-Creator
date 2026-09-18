@@ -588,18 +588,33 @@ export function bodyLayers(
   if (facing !== "back") {
     const ink = maskOf(plan);
     const y = eyeRow;
-    // Eyes: dot = 1px, wide = 2px, narrow = 2px under a lid row (a squint).
-    const eyeW = face.eyes === "dot" ? 1 : 2;
+    // Eye line at half the head height, the same on every head — identity
+    // comes from hair and colour, not from moving the eyes (Maglione's 8×8
+    // sets keep every eye in the same place). Marks are ink; the "lit" eye's
+    // top row is skin-light, painted by the highlight layer below.
+    const lit = maskOf(plan);
+    const eye = (x: number): void => {
+      switch (face.eyes) {
+        case "dot": ink.set(x, y, 1); break;
+        case "stacked": ink.set(x, y - 1, 1); ink.set(x, y, 1); break;
+        case "lit": ink.set(x, y, 1); ink.set(x + 1, y, 1); lit.set(x, y - 1, 1); lit.set(x + 1, y - 1, 1); break;
+        case "line": ink.set(x, y, 1); ink.set(x + 1, y, 1); break;
+      }
+    };
+    // Brow: dark pixels directly on top of the eye (Maglione: "black one top
+    // pixel" of the 2×2 eye) — adjacent, never floating a row above.
+    const browY = face.eyes === "stacked" || face.eyes === "lit" ? y - 2 : y - 1;
     if (facing === "front") {
-      fillRectMask(ink, hx - 2 - (eyeW - 1), y, hx - 2, y);
-      fillRectMask(ink, hx + 2, y, hx + 2 + (eyeW - 1), y);
-      if (face.eyes === "narrow" || face.brow === "flat") { fillRectMask(ink, hx - 3, y - 1, hx - 2, y - 1); fillRectMask(ink, hx + 2, y - 1, hx + 3, y - 1); }
-      if (face.brow === "angled") { ink.set(hx - 3, y - 1, 1); ink.set(hx - 2, y - 2, 1); ink.set(hx + 3, y - 1, 1); ink.set(hx + 2, y - 2, 1); }
+      eye(hx - 3); eye(hx + 2);
+      if (face.brow === "flat") { ink.set(hx - 3, browY, 1); ink.set(hx - 2, browY, 1); ink.set(hx + 2, browY, 1); ink.set(hx + 3, browY, 1); }
+      // Mouth: a straight two-pixel line two rows under the eye line, never a curve.
+      if (face.mouth === "line") fillRectMask(ink, hx - 1, y + 2, hx, y + 2);
     } else {
-      const ex = hx + 3;
-      fillRectMask(ink, ex - (eyeW - 1), y, ex, y);
-      if (face.eyes === "narrow" || face.brow !== "none") ink.set(ex, y - 1, 1);
+      eye(hx + 2);
+      if (face.brow === "flat") { ink.set(hx + 2, browY, 1); ink.set(hx + 3, browY, 1); }
+      if (face.mouth === "line") ink.set(hx + 3, y + 2, 1);
     }
+    if ([...lit.data].some(Boolean)) add("face-light", "skin", 0.95, 65, "flat", lit);
     add("face", "ink", 0, 66, "flat", ink);
   }
 
