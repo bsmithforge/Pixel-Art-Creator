@@ -255,7 +255,9 @@ export function bodyLayers(plan: BodyPlan, facing: Facing, pose: BodyPose): Rast
     const boot = maskOf(plan);
     const attitude = pose.feet[sideId];
     const grounded = !["lift", "sole"].includes(attitude);
-    const top = grounded ? plan.soleY - 2 : ankle.y;
+    // A planted foot sits on the sole row; a forward foot lowered a row (the
+    // 3/4-view "closer to camera" cheat) dips below it rather than shrinking.
+    const top = grounded ? Math.max(plan.soleY - 2, ankle.y) : ankle.y;
     const bottom = top + 2;
     if (side) {
       // Heel two columns behind the ankle, toe three ahead: a boot, not a dot.
