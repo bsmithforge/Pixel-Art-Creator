@@ -39,12 +39,13 @@ describe("mannequin generator", () => {
   }
   it("offers only the reduced scope and hides locomotion frame counts for idle/jump", () => {
     expect(Object.keys(defaultParams(characterSprite))).toEqual([
-      "skinTone", "hairStyle", "hairColor", "femaleBody", "height", "muscleSize", "muscleDefinition", "chestToGut",
-      "shoulderWidth", "headSize", "armLength", "legLength", "eyes", "brow", "mouth", "jaw", "facing", "animation", "frames",
+      "skinTone", "hairStyle", "hairColor", "femaleBody", "chestSize", "gutSize", "buttSize", "height", "muscleSize",
+      "muscleDefinition", "shoulderWidth", "headSize", "armLength", "legLength", "eyes", "brow", "mouth", "jaw",
+      "facing", "animation", "frames",
     ]);
     // Basics stay short: everything about build and face is tucked under Advanced.
     const basics = resolveSchema(characterSprite, {}, "s").filter(p => !p.advanced && p.group !== "Animation").map(p => p.key);
-    expect(basics).toEqual(["skinTone", "hairStyle", "hairColor", "femaleBody"]);
+    expect(basics).toEqual(["skinTone", "hairStyle", "hairColor", "femaleBody", "chestSize", "gutSize", "buttSize"]);
     for (const animation of ["idle", "jump"]) expect(resolveSchema(characterSprite, { animation }).some(p => p.key === "frames")).toBe(false);
   });
   it("ignores removed recipe parameters and falls back safely", () => {

@@ -55,8 +55,12 @@ export interface Character {
   muscleSize: number;
   /** 0 = smooth, 1 = every placed definition pixel at full strength. */
   muscleDefinition: number;
-  /** 0 = gut wider than the chest, 0.5 = straight, 1 = deep V to the waist. */
-  chestToGut: number;
+  /** Chest depth and width; on a female frame also the bust. 0–1. */
+  chestSize: number;
+  /** Belly: 0 hollow waist, 0.5 straight, 1 a gut past the chest. 0–1. */
+  gutSize: number;
+  /** Seat swell behind and pelvis width. 0–1. */
+  buttSize: number;
   /** Multiplier on both arm segments; 1 = wrists level with the crotch. */
   armLength: number;
   /** Multiplier on the legs' share of the height; the trunk absorbs the difference. */
@@ -72,7 +76,9 @@ export const RANGES = {
   height: { min: 34, max: 44 },
   muscleSize: { min: 0, max: 1 },
   muscleDefinition: { min: 0, max: 1 },
-  chestToGut: { min: 0, max: 1 },
+  chestSize: { min: 0, max: 1 },
+  gutSize: { min: 0, max: 1 },
+  buttSize: { min: 0, max: 1 },
   armLength: { min: 0.85, max: 1.15 },
   legLength: { min: 0.85, max: 1.15 },
   shoulderWidth: { min: 0.85, max: 1.15 },
@@ -100,7 +106,9 @@ export function rollCharacter(seed: string): Character {
     height: rng.sub("height").int(RANGES.height.min, RANGES.height.max),
     muscleSize: roundTo(muscle, 0.05),
     muscleDefinition: roundTo(rng.sub("definition").float(0.2, 1), 0.05),
-    chestToGut: roundTo(clamp(rng.sub("chest").float(0.25, 1) + (muscle - 0.5) * 0.3, RANGES.chestToGut), 0.05),
+    chestSize: roundTo(clamp(rng.sub("chest").float(0.3, 0.8) + (female ? 0.15 : 0) + (muscle - 0.5) * 0.2, RANGES.chestSize), 0.05),
+    gutSize: roundTo(clamp(rng.sub("gut").float(0, 0.7) - (muscle - 0.5) * 0.3, RANGES.gutSize), 0.05),
+    buttSize: roundTo(clamp(rng.sub("butt").float(0.2, 0.8) + (female ? 0.2 : 0), RANGES.buttSize), 0.05),
     armLength: roundTo(rng.sub("arms").float(RANGES.armLength.min, RANGES.armLength.max), 0.05),
     legLength: roundTo(rng.sub("legs").float(RANGES.legLength.min, RANGES.legLength.max), 0.05),
     shoulderWidth: roundTo(clamp(rng.sub("shoulders").float(0.9, 1.1) + (female ? -0.05 : 0.03), RANGES.shoulderWidth), 0.05),
@@ -135,7 +143,9 @@ export function resolveCharacter(seed: string, params: GenParams): Character {
     height: Math.round(numeric("height")),
     muscleSize: numeric("muscleSize"),
     muscleDefinition: numeric("muscleDefinition"),
-    chestToGut: numeric("chestToGut"),
+    chestSize: numeric("chestSize"),
+    gutSize: numeric("gutSize"),
+    buttSize: numeric("buttSize"),
     armLength: numeric("armLength"),
     legLength: numeric("legLength"),
     shoulderWidth: numeric("shoulderWidth"),
@@ -155,7 +165,7 @@ export function characterParams(c: Character): GenParams {
     skinTone: c.skinTone, skinCustomColor: c.skinCustomColor, hairColor: c.hairColor,
     hairCustomColor: c.hairCustomColor, hairStyle: c.hairStyle, femaleBody: c.femaleBody,
     height: c.height, muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition,
-    chestToGut: c.chestToGut, armLength: c.armLength, legLength: c.legLength,
+    chestSize: c.chestSize, gutSize: c.gutSize, buttSize: c.buttSize, armLength: c.armLength, legLength: c.legLength,
     shoulderWidth: c.shoulderWidth, headSize: c.headSize, eyes: c.face.eyes, brow: c.face.brow, mouth: c.face.mouth, jaw: c.face.jaw,
   };
 }
@@ -176,10 +186,10 @@ export interface CharacterPreset {
 }
 
 export const CHARACTER_PRESETS: CharacterPreset[] = [
-  { id: "knight", label: "Knight", seed: "knight-oath", params: { femaleBody: false, muscleSize: 0.8, chestToGut: 0.85, shoulderWidth: 1.1, hairStyle: "short", jaw: "square", eyes: "stacked" } },
+  { id: "knight", label: "Knight", seed: "knight-oath", params: { femaleBody: false, muscleSize: 0.8, chestSize: 0.8, gutSize: 0.15, shoulderWidth: 1.1, hairStyle: "short", jaw: "square", eyes: "stacked" } },
   { id: "ranger", label: "Ranger", seed: "ranger-pine", params: { femaleBody: true, muscleSize: 0.45, legLength: 1.1, armLength: 1.05, hairStyle: "ponytail", eyes: "line" } },
-  { id: "brawler", label: "Brawler", seed: "brawler-iron", params: { femaleBody: false, muscleSize: 1, chestToGut: 0.35, shoulderWidth: 1.15, height: 42, hairStyle: "bald", brow: "flat", mouth: "line" } },
-  { id: "rogue", label: "Rogue", seed: "rogue-ash", params: { muscleSize: 0.3, chestToGut: 0.7, height: 38, armLength: 1.1, hairStyle: "swept", eyes: "line", mouth: "line" } },
-  { id: "sage", label: "Sage", seed: "sage-silver", params: { muscleSize: 0.15, muscleDefinition: 0.2, chestToGut: 0.4, height: 40, hairColor: "silver", hairStyle: "long", brow: "flat" } },
-  { id: "berserker", label: "Berserker", seed: "berserker-red", params: { femaleBody: false, muscleSize: 0.9, chestToGut: 0.6, height: 44, hairColor: "auburn", hairStyle: "mohawk", brow: "flat" } },
+  { id: "brawler", label: "Brawler", seed: "brawler-iron", params: { femaleBody: false, muscleSize: 1, chestSize: 0.9, gutSize: 0.7, buttSize: 0.5, shoulderWidth: 1.15, height: 42, hairStyle: "bald", brow: "flat", mouth: "line" } },
+  { id: "rogue", label: "Rogue", seed: "rogue-ash", params: { muscleSize: 0.3, chestSize: 0.35, gutSize: 0.2, height: 38, armLength: 1.1, hairStyle: "swept", eyes: "line", mouth: "line" } },
+  { id: "sage", label: "Sage", seed: "sage-silver", params: { muscleSize: 0.15, muscleDefinition: 0.2, chestSize: 0.3, gutSize: 0.55, height: 40, hairColor: "silver", hairStyle: "long", brow: "flat" } },
+  { id: "berserker", label: "Berserker", seed: "berserker-red", params: { femaleBody: false, muscleSize: 0.9, chestSize: 0.85, gutSize: 0.45, buttSize: 0.6, height: 44, hairColor: "auburn", hairStyle: "mohawk", brow: "flat" } },
 ];

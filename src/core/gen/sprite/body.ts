@@ -300,8 +300,9 @@ export interface BodyLook {
   muscleSize?: number;
   muscleDefinition?: number;
   femaleBody?: boolean;
-  /** 0 gut, 0.5 straight, 1 deep V. */
-  chestToGut?: number;
+  chestSize?: number;
+  gutSize?: number;
+  buttSize?: number;
   hairStyle?: HairStyle;
   face?: Face;
 }
@@ -318,7 +319,9 @@ export function bodyLayers(
   const muscle = clamp01(look.muscleSize ?? 0.6);
   const definition = clamp01(look.muscleDefinition ?? 0.6);
   const femaleBody = look.femaleBody ?? false;
-  const chestToGut = clamp01(look.chestToGut ?? 0.75);
+  const chestSize = clamp01(look.chestSize ?? 0.55);
+  const gutSize = clamp01(look.gutSize ?? 0.3);
+  const buttSize = clamp01(look.buttSize ?? 0.45);
   const hairStyle: HairStyle = look.hairStyle ?? "short";
   const face: Face = look.face ?? { eyes: "dot", brow: "none", mouth: "none", jaw: "square" };
   const add = (name: string, role: Role, tone: number, depth: number, form: Form, mask: PixelBuffer): void => {
@@ -395,12 +398,12 @@ export function bodyLayers(
   const bustRow = Math.round((rowsN - 1) * 0.30);
   // Landmarks as fractions of trunk height: chest to 0.3, waist at 0.65, pelvis at 1.
   const upperTrunkW = 9 + Math.round(2 * muscle);
-  const baseChestW = 12 + Math.round(3 * muscle);
+  // Chest: 11–15 wide; gut: waist from four under the chest (hollow) to a
+  // pixel past it; butt: pelvis 9–12 plus the female frame's extra pixel.
+  const baseChestW = 11 + Math.round(2 * muscle + 2 * chestSize);
   const maleChestW = baseChestW - 1;
-  // Chest-to-gut: 1 pulls the waist 4px under the chest (deep V), 0.5 leaves
-  // it 2px under, 0 pushes the belly a pixel PAST the chest — a gut.
-  const waistW = Math.max(6, Math.round(baseChestW - 1 + 1 - 5 * chestToGut));
-  const pelvisW = 10 + Math.round(muscle) + (femaleBody ? 1 : -1);
+  const waistW = Math.max(6, Math.round(maleChestW - 4 + 5 * gutSize));
+  const pelvisW = 9 + Math.round(muscle + 2 * buttSize) + (femaleBody ? 1 : 0);
   const frontWidths = (t: number, row: number): number => {
     if (t < 0.08) return upperTrunkW;                  // under the trapezius; deltoids widen it
     if (!femaleBody && t < 0.32) return maleChestW;    // flatter, straighter ribcage
@@ -418,18 +421,21 @@ export function bodyLayers(
   // tucks back in at the hip. Front: chest carried forward, the bust a pixel
   // further over its rows, then the belly — forward for a gut, hollowed for
   // a deep V — and the pelvis plumb again.
+  const seatDepth = Math.round(buttSize * 2 + (femaleBody ? 0.6 : 0));    // 0–3
   const seatBack = (t: number): number => {
-    const depth = femaleBody ? 2 : 1;
-    if (t < 0.62) return 0;
-    if (t < 0.72) return 1;
-    if (t < 0.92) return depth;
-    return Math.max(1, depth - 1);
+    if (seatDepth === 0 || t < 0.62) return 0;
+    if (t < 0.72) return Math.min(1, seatDepth);
+    if (t < 0.92) return seatDepth;
+    return Math.max(1, seatDepth - 1);
   };
+  const chestOut = Math.round(chestSize * 2);                                // 0–2
+  const bellyOut = gutSize < 0.25 ? -1 : gutSize < 0.6 ? 0 : gutSize < 0.85 ? 1 : 2;
   const frontLine = (t: number): number => {
     let f = 0;
-    if (t >= 0.08 && t < 0.42) f += 1;                          // chest
-    if (femaleBody && t >= 0.24 && t < 0.42) f += 1;            // bust
-    if (t >= 0.45 && t < 0.7) f += chestToGut < 0.35 ? 1 : chestToGut > 0.75 ? -1 : 0; // belly / V
+    if (t >= 0.08 && t < 0.42) f += chestOut;                   // chest
+    if (femaleBody && t >= 0.24 && t < 0.42 && chestSize >= 0.35) f += 1; // bust
+    if (t >= 0.45 && t < 0.7) f += bellyOut;                    // hollow … gut
+    if (t >= 0.7 && t < 0.85) f += Math.max(0, bellyOut - 1);   // gut eases into the pelvis
     // The pelvis tucks into the thigh: a belly never shelves out over the leg.
     if (t >= 0.85) f -= 1;
     return f;
@@ -461,32 +467,58 @@ export function bodyLayers(
   }
   add("torso", "skin", 0.62, 30, "cylinder", trunk);
 
-  // ---- neck + trapezius ----
+  // ---- head geometry (needed by the neck below) ----
+  const head = maskOf(plan);
+  const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
+  // Widest at the eye line; the jaw either stays square to a broad chin or
+  // narrows two pixels earlier. Profile carries the face forward low down.
+  const baseRows = side
+    ? face.jaw === "narrow" ? [5, 7, 8, 9, 9, 7, 5, 3] : [5, 7, 8, 9, 9, 8, 6, 4]
+    : face.jaw === "narrow" ? [5, 7, 9, 9, 9, 7, 5, 3] : [5, 7, 9, 9, 9, 8, 7, 5];
+  // Profile: the cranium sits BEHIND the centre line and the face in front of
+  // it — an egg leaning forward, with the back of the skull over the neck.
+  const baseShift = [0, -1, -1, -1, 0, 1, 1, 1];
+  const rowIndex = (row: number): number => Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1));
+  const rows = Array.from({ length: plan.headH }, (_, row) => baseRows[rowIndex(row)]);
+  const rowLeft = (row: number): number => {
+    const hx = pose.head.x + (side ? baseShift[rowIndex(row)] : 0);
+    return hx - Math.floor((rows[row] - 1) / 2);
+  };
+
+  // ---- neck + trapezius: derived from what it joins ----
+  //
+  // The neck is not a shape of its own. Its top is the chin's span one row
+  // inside the jaw (so the head overlaps it) and its bottom is the trunk's
+  // top row minus the deltoids; every row between is a straight interpolation
+  // of those two spans. It therefore cannot poke out behind the nape or in
+  // front of the throat — it is pinned to the head above and the body below.
   const neck = maskOf(plan);
-  // Not a stalk: the neck starts a row INSIDE the jaw (the chin overlaps it)
-  // and widens every row into the trapezius, so the head sits in the
-  // shoulders instead of on a post.
-  // Neck width is ½–⅔ of the head (Slynyrd 17): 5px on a 9px head, 7px on
-  // a muscular one — a 3px neck is what made the head a ball on a stick.
-  const neckHalfW = Math.max(side ? 1 : 2, Math.round(plan.headW * ((side ? 0.4 : 0.55) + 0.12 * muscle) / 2));
-  const neckTop = pose.neck.y - 1;
-  const neckRows = Math.max(1, shoulderC.y - neckTop);
-  for (let y = neckTop; y <= shoulderC.y; y++) {
-    const t = (y - neckTop) / neckRows;
-    const grow = Math.round(t * 2);
-    // In profile the nape is a straight line; only the throat side widens.
-    fillRectMask(neck, pose.neck.x - neckHalfW - (side ? 0 : grow), y, pose.neck.x + neckHalfW + grow, y);
-  }
-  if (!side) {
-    // One broad row below the neck creates the readable trap slope; the
-    // clavicle row below it completes the neck → torso → deltoid chain.
-    const trapHalfW = 3 + Math.round(2 * muscle);
-    fillRectMask(neck, pose.neck.x - trapHalfW, shoulderC.y - 1, pose.neck.x + trapHalfW, shoulderC.y - 1);
-  } else {
-    // Profile traps: from the trunk's back edge to the throat, never behind it.
-    const trapBack = 2 + Math.round(muscle);
-    const trapFront = 2 + Math.round(2 * muscle);
-    fillRectMask(neck, pose.neck.x - trapBack, shoulderC.y - 1, pose.neck.x + trapFront, shoulderC.y - 1);
+  const chinRow = plan.headH - 1;
+  const chinLeft = rowLeft(chinRow);
+  const chinRight = chinLeft + rows[chinRow] - 1;
+  // Neck ≈ ½–⅔ of the head width (Slynyrd 17): one pixel inside the chin
+  // each side, never narrower than three.
+  const minNeckW = Math.max(3, Math.round(plan.headW * (side ? 0.45 : 0.55) + 0.8 * muscle));
+  const spanOf = (left: number, right: number, minW: number, inset: number): [number, number] => {
+    // Inset from the host span, but never narrower than the anatomical minimum
+    // (centred on the host); a bruiser's neck may run a pixel past the chin.
+    const hostW = right - left + 1;
+    const w = Math.min(hostW + 2 * Math.round(muscle), Math.max(hostW - 2 * inset, minW));
+    const centre = (left + right) / 2;
+    const l = Math.round(centre - (w - 1) / 2);
+    return [l, l + w - 1];
+  };
+  const [neckTopLeft, neckTopRight] = spanOf(chinLeft, chinRight, minNeckW, 1);
+  const trunkTopXs = Array.from({ length: plan.cellW }, (_, x) => x).filter((x) => trunk.get(x, shoulderC.y));
+  const [neckBottomLeft, neckBottomRight] = spanOf(Math.min(...trunkTopXs), Math.max(...trunkTopXs), minNeckW, 1);
+  const neckTop = top + chinRow;               // overlaps the chin row
+  const neckBottom = shoulderC.y;              // overlaps the trunk's top row
+  const span = Math.max(1, neckBottom - neckTop);
+  for (let y = neckTop; y <= neckBottom; y++) {
+    const t = (y - neckTop) / span;
+    const left = Math.round(neckTopLeft + (neckBottomLeft - neckTopLeft) * t);
+    const right = Math.round(neckTopRight + (neckBottomRight - neckTopRight) * t);
+    fillRectMask(neck, left, y, right, y);
   }
   add("neck", "skin", 0.6, 36, "cylinder", neck);
 
@@ -530,23 +562,6 @@ export function bodyLayers(
     add(`hand-${sideId}`, "skin", z < 0 ? 0.4 : 0.56, z < 0 ? 17 : 47, "flat", fist);
   }
 
-  // ---- head: cranium, jaw, hair, face ----
-  const head = maskOf(plan);
-  const top = pose.head.y - Math.floor((plan.headH - 1) / 2);
-  // Widest at the eye line; the jaw either stays square to a broad chin or
-  // narrows two pixels earlier. Profile carries the face forward low down.
-  const baseRows = side
-    ? face.jaw === "narrow" ? [5, 7, 8, 9, 9, 7, 5, 3] : [5, 7, 8, 9, 9, 8, 6, 4]
-    : face.jaw === "narrow" ? [5, 7, 9, 9, 9, 7, 5, 3] : [5, 7, 9, 9, 9, 8, 7, 5];
-  // Profile: the cranium sits BEHIND the centre line and the face in front of
-  // it — an egg leaning forward, with the back of the skull over the neck.
-  const baseShift = [0, -1, -1, -1, 0, 1, 1, 1];
-  const rowIndex = (row: number): number => Math.round(row * (baseRows.length - 1) / Math.max(1, plan.headH - 1));
-  const rows = Array.from({ length: plan.headH }, (_, row) => baseRows[rowIndex(row)]);
-  const rowLeft = (row: number): number => {
-    const hx = pose.head.x + (side ? baseShift[rowIndex(row)] : 0);
-    return hx - Math.floor((rows[row] - 1) / 2);
-  };
   rows.forEach((width, row) => fillRectMask(head, rowLeft(row), top + row, rowLeft(row) + width - 1, top + row));
   add("head", "skin", 0.62, 60, "sphere", head);
 

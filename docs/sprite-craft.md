@@ -53,8 +53,9 @@ it (`character.ts`), resolved to whole pixels by `bodyPlanFor` (`body.ts`).
 Ratios a seed rolls and a recipe may pin: `height` 34–44 px; `headSize` 0.9–1.3
 (rows; width follows and stays odd); `legLength` 0.85–1.15 (legs' share of the
 height, trunk absorbs the rest); `armLength` 0.85–1.15; `shoulderWidth`
-0.85–1.15; `chestToGut` 0 (belly a pixel past the chest) → 0.5 (straight) → 1
-(waist 4 px under the chest); `muscleSize`, `muscleDefinition` 0–1; `femaleBody`.
+0.85–1.15; `chestSize` (chest width/depth, bust on a female frame), `gutSize`
+(hollow waist → belly past the chest), `buttSize` (seat swell behind, pelvis
+width), `muscleSize`, `muscleDefinition` — all 0–1; `femaleBody`.
 
 **Re-targeting rule.** Pose tables are authored against the reference limb of
 14 px. `solvePose` scales every extremity target and the pelvis bob by
@@ -70,8 +71,13 @@ row widths chest → waist → pelvis (chest ends at 0.32 of trunk height, waist
 0.65); arms hang from the ends of the shoulder line, one pixel clear of the
 waist; thighs touch at the crotch and separate below (hips ±3, thigh radius
 1.85 + 0.9·muscle); calf bulge at 0.4 of the shin; boots 5 wide × 3 tall with
-heel/toe rotation in profile; fists 3×3. The neck starts a row inside the jaw
-and widens into the traps (never a stalk). Placed definition (pec line, navel,
+heel/toe rotation in profile; fists 3×3. The neck is not a shape of its own:
+its top is the chin's span one row inside the jaw, its bottom the trunk's top
+row inset by the deltoids, each row a straight interpolation between them
+(minimum ≈ ½ head width), so it can never leave the head or the body. The
+profile trunk is a back line (straight nape to the small of the back, seat
+swell, tuck at the hip) and a front line (chest forward, bust, belly, pelvis
+tucked into the thigh). Placed definition (pec line, navel,
 knees, spine from behind) is an in-part `shade` mask — a separate part gets
 haloed by the contact pass into a ribcage. Cylinder form bands are fixed-width
 so they hug tapering rows instead of zigzagging.

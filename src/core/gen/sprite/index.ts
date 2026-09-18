@@ -40,12 +40,15 @@ export const characterSprite: Generator = {
       { key: "femaleBody", label: "Body frame", type: "toggle", group: "Look", default: c.femaleBody,
         toggleLabels: { off: "Male", on: "Female" }, toggleIcons: { off: "mars", on: "venus" },
         help: "Sets the chest and seat silhouette; muscle size remains independent." },
+      { key: "chestSize", label: "Chest", type: "float", group: "Body", min: 0, max: 1, step: 0.05, default: c.chestSize },
+      { key: "gutSize", label: "Gut", type: "float", group: "Body", min: 0, max: 1, step: 0.05, default: c.gutSize },
+      { key: "buttSize", label: "Butt", type: "float", group: "Body", min: 0, max: 1, step: 0.05, default: c.buttSize },
       { key: "height", label: "Height", type: "int", group: "Build", advanced: true,
         min: RANGES.height.min, max: RANGES.height.max, step: 1, default: c.height,
         help: "Figure height in pixels; feet stay on the shared ground line." },
       ratio("muscleSize", "Muscle size", "Mass across neck, torso, arms and legs."),
       ratio("muscleDefinition", "Muscle definition", "Strength of the placed definition pixels."),
-      ratio("chestToGut", "Chest to gut", "0 = belly past the chest, 1 = deep V to the waist."),
+
       ratio("shoulderWidth", "Shoulder width", "Span the arms hang from."),
       ratio("headSize", "Head size", "1 = five heads tall; 16-bit heroes sit a little above."),
       ratio("armLength", "Arm length", "1 = wrists level with the crotch."),
@@ -79,7 +82,7 @@ export const characterSprite: Generator = {
     });
     const rendered = animation.frames.map(frame => renderRiggedFrame(plan, facing, frame, appearanceStyle, {
       muscleSize: c.muscleSize, muscleDefinition: c.muscleDefinition, femaleBody: c.femaleBody,
-      chestToGut: c.chestToGut, hairStyle: c.hairStyle, face: c.face,
+      chestSize: c.chestSize, gutSize: c.gutSize, buttSize: c.buttSize, hairStyle: c.hairStyle, face: c.face,
     }));
     const layers: LayerResult[] = animation.frames.map((frame, i) => ({
       name: `${id}-${String(i + 1).padStart(2, "0")}-${frame.key}`, buffer: rendered[i].buffer,
